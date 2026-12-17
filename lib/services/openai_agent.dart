@@ -398,6 +398,7 @@ class OpenAiAgent {
         final target = jevTarget;
         jevTarget = null;
         if (canDelegate) {
+          emit(run.copyWith(jevCalls: run.jevCalls + 1, jevActive: true));
           try {
             final choice = await Jev(jev, _client).navigate(
               target: target,
@@ -435,6 +436,16 @@ class OpenAiAgent {
           } catch (_) {
             if (_stopped || _interruptCurrentRequest) continue;
             jevUnavailable = true;
+          } finally {
+            final updated = run.copyWith(
+              jevActive: false,
+              jevDecisions: run.jevDecisions + (plan == null ? 0 : 1),
+            );
+            if (_stopped || _interruptCurrentRequest) {
+              run = updated;
+            } else {
+              emit(updated);
+            }
           }
         }
         if (plan == null) {

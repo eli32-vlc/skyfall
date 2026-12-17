@@ -99,7 +99,8 @@ class _ModelTabState extends State<ModelTab> {
             title: 'Jev',
             subtitle: !widget.controller.jev.enabled
                 ? 'Optional decision model'
-                : widget.controller.fastMode ? widget.controller.jev.model : 'Fast mode is off',
+                : !widget.controller.fastMode ? 'Fast mode is off'
+                : widget.controller.activeRun?.jevLabel ?? 'Ready · ${widget.controller.jev.model}',
             onTap: () => Navigator.of(context).push(
               MaterialPageRoute(builder: (_) => JevScreen(controller: widget.controller)),
             ),

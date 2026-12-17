@@ -262,7 +262,7 @@ class SetupTab extends StatelessWidget {
               LunaToggleTile(
                 icon: LucideIcons.zap,
                 title: 'Fast mode',
-                subtitle: c.jev.enabled ? 'Jev navigation and smaller frames' : 'Smaller frames and batched actions',
+                subtitle: c.jev.enabled ? 'Jev available for navigation' : 'Smaller screenshots',
                 value: c.fastMode,
                 onChanged: (v) => c.setFastMode(v),
               ),

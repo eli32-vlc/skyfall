@@ -125,6 +125,18 @@ class AgentStep {
 }
 
 class TaskRun {
+  final int jevCalls;
+  final int jevDecisions;
+  final bool jevActive;
+
+  String get jevLabel {
+    if (jevActive && status == 'running') return 'Jev deciding…';
+    if (jevCalls == 0) return 'Main model only';
+    if (jevDecisions == 0) return 'Main model · Jev fallback';
+    final count = '$jevDecisions Jev decision${jevDecisions == 1 ? '' : 's'}';
+    return jevDecisions == jevCalls ? count : '$count · Fallback used';
+  }
+
   final String id;
   final String goal;
   final String status; // running | paused | confirm | done | stopped | error
@@ -136,6 +148,9 @@ class TaskRun {
   final DateTime startedAt;
 
   const TaskRun({
+    this.jevCalls = 0,
+    this.jevDecisions = 0,
+    this.jevActive = false,
     required this.id,
     required this.goal,
     required this.status,
@@ -148,6 +163,9 @@ class TaskRun {
   });
 
   TaskRun copyWith({
+    int? jevCalls,
+    int? jevDecisions,
+    bool? jevActive,
     String? status,
     int? displayId,
     String? currentApp,
@@ -156,6 +174,9 @@ class TaskRun {
     List<AgentStep>? steps,
   }) {
     return TaskRun(
+      jevCalls: jevCalls ?? this.jevCalls,
+      jevDecisions: jevDecisions ?? this.jevDecisions,
+      jevActive: jevActive ?? this.jevActive,
       id: id,
       goal: goal,
       status: status ?? this.status,

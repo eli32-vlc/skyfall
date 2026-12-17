@@ -595,6 +595,7 @@ class LunaController extends ChangeNotifier {
           finalRun.steps.where((s) => s.action == 'steer').lastOrNull?.detail ??
           finalRun.goal,
       overrideStep: shortBadge,
+      completedRun: finalRun,
       overrideApp: finalRun.currentApp,
       overrideResult: finalRun.result.isNotEmpty
           ? (finishStatus == 'error'
@@ -803,7 +804,7 @@ class LunaController extends ChangeNotifier {
     final detail = step.detail.trim();
     switch (step.action) {
       case 'navigate':
-        return 'Jev · Finding $detail';
+        return 'Finding $detail';
       case 'update_todo':
         return step.detail.isNotEmpty ? step.detail : 'Planning steps';
       case 'steer':
@@ -855,6 +856,7 @@ class LunaController extends ChangeNotifier {
   }
 
   Future<void> _syncOverlay({
+    TaskRun? completedRun,
     String? overrideStatus,
     String? overrideTitle,
     String? overrideStep,
@@ -862,10 +864,14 @@ class LunaController extends ChangeNotifier {
     String? overrideResult,
   }) async {
     final run = activeRun;
+    final usage = completedRun ?? run;
     final lastStep = run != null && run.steps.isNotEmpty
         ? _formatStepForUser(run.steps.last)
         : (run != null ? 'Looking at screen' : '');
     await bridge.updateOverlay(
+      modelUsage: usage != null && (usage.jevCalls > 0 || (fastMode && jev.enabled))
+          ? usage.jevLabel
+          : '',
       status: overrideStatus ?? run?.status ?? 'idle',
       title:
           overrideTitle ??

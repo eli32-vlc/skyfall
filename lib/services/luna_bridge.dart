@@ -220,6 +220,7 @@ class LunaBridge {
   }
 
   Future<void> updateOverlay({
+    String modelUsage = '',
     required String status,
     required String title,
     required String step,
@@ -229,6 +230,7 @@ class LunaBridge {
     String result = '',
   }) async {
     await _channel.invokeMethod('updateOverlay', {
+      'modelUsage': modelUsage,
       'status': status,
       'title': title,
       'step': step,

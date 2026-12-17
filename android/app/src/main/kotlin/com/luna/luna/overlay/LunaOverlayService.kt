@@ -91,6 +91,7 @@ class LunaOverlayService : Service() {
             if (!isRunning) return
             val intent = Intent(context, LunaOverlayService::class.java).apply {
                 action = ACTION_UPDATE
+                putExtra("modelUsage", state["modelUsage"] as? String ?: "")
                 putExtra("status", state["status"] as? String ?: "idle")
                 putExtra("title", state["title"] as? String ?: "Luna")
                 putExtra("step", state["step"] as? String ?: "")
@@ -343,6 +344,7 @@ class LunaOverlayService : Service() {
     private val hasReply get() = currentStatus == "done" || currentStatus == "report"
     private var currentTitle = "Luna"
     private var currentStep = ""
+    private var modelUsage = ""
     private var currentApp = ""
     private var currentDisplayId = -1
     private var currentConfirmPrompt = ""
@@ -424,6 +426,7 @@ class LunaOverlayService : Service() {
                 currentStatus = intent.getStringExtra("status") ?: currentStatus
                 currentTitle = intent.getStringExtra("title") ?: currentTitle
                 currentStep = intent.getStringExtra("step") ?: currentStep
+                modelUsage = intent.getStringExtra("modelUsage").orEmpty()
                 currentApp = intent.getStringExtra("app") ?: currentApp
                 val incomingVd = intent.getIntExtra("displayId", currentDisplayId)
                 if (currentDisplayId != incomingVd) {
@@ -619,6 +622,7 @@ class LunaOverlayService : Service() {
                 currentTitle = "Luna"
                 currentResult = ""
                 currentStep = ""
+                modelUsage = ""
                 currentConfirmPrompt = ""
                 currentApp = ""
                 currentDisplayId = -1
@@ -1324,7 +1328,9 @@ class LunaOverlayService : Service() {
             statusBadgeContainer?.background = roundRect(Color.parseColor(bgHex), dp(12))
             statusBadgeDot?.background = roundRect(Color.parseColor(dotHex), dp(99))
             statusSubtitle?.setTextColor(Color.parseColor(textHex))
-            statusSubtitle?.text = formattedStep
+            statusSubtitle?.text = if (modelUsage.isBlank()) formattedStep
+                else if (currentStatus == "done") "Done · $modelUsage"
+                else "$modelUsage\n$formattedStep"
         }
 
         resultTextView?.visibility = if (hasResult) View.VISIBLE else View.GONE

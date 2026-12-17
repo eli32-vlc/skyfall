@@ -108,6 +108,7 @@ void main() {
         }
         await req.response.close();
       });
+      final labels = <String>[];
       final run = await OpenAiAgent(screen).runTask(
         initialRun: TaskRun(
           id: '1',
@@ -128,8 +129,17 @@ void main() {
         allowedApps: {},
         installedApps: [],
         memories: ['private memory'],
-        callbacks: AgentCallbacks(onUpdate: (_) {}, onMemoryNote: (_) {}),
+        callbacks: AgentCallbacks(
+          onUpdate: (run) => labels.add(run.jevLabel),
+          onMemoryNote: (_) {},
+        ),
       );
+      expect(labels.contains('Jev deciding…'), scenario != 'disabled');
+      expect(run.jevCalls, jevCalls);
+      expect(run.jevActive, isFalse);
+      if (scenario == 'delegate') expect(run.jevLabel, '1 Jev decision');
+      if (scenario == 'offline') expect(run.jevLabel, contains('fallback'));
+      if (scenario == 'disabled') expect(run.jevLabel, 'Main model only');
       expect(jevCalls, scenario == 'disabled' ? 0 : 1);
       expect(mainCalls, scenario == 'disabled' ? 1 : 2);
       expect(screen.taps, scenario == 'delegate' ? 1 : 0);

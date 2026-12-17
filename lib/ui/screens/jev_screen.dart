@@ -91,7 +91,7 @@ class _JevScreenState extends State<JevScreen> {
                   LunaToggleTile(
                     icon: LucideIcons.zap,
                     title: 'Use in Fast mode',
-                    subtitle: 'Share navigation targets and visible controls with Jev',
+                    subtitle: 'Only when your main model delegates a step. Jev sees the target and visible controls.',
                     value: enabled,
                     onChanged: (value) => setState(() => enabled = value),
                   ),
