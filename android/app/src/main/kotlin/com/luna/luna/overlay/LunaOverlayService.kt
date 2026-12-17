@@ -424,6 +424,9 @@ class LunaOverlayService : Service() {
                 }
                 currentConfirmPrompt = intent.getStringExtra("confirmPrompt") ?: ""
                 currentResult = intent.getStringExtra("result") ?: ""
+                if (expanded && previousStatus != currentStatus && !listeningVoice) {
+                    setWindowFocusable(currentStatus != "running" || currentDisplayId > 0)
+                }
                 val newAnswer = currentResult.isNotBlank() && previous != currentResult
                 if (reading && (newAnswer || currentStatus != "done")) SpeechPlayer.stop()
                 if (newAnswer || previousStatus != currentStatus) startForegroundWithNotif()
@@ -1158,6 +1161,8 @@ class LunaOverlayService : Service() {
         edit.setText("")
         currentResult = ""
         hideKeyboard()
+        // Let foreground navigation keys reach the app, not the card's Back handler.
+        if (currentDisplayId <= 0) setWindowFocusable(false)
         val evType = if (currentStatus == "idle" || currentStatus == "done" || currentStatus == "stopped" || currentStatus == "error") "new_task" else "steer"
         emitEvent(mapOf("type" to evType, "text" to txt))
     }
