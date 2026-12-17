@@ -32,12 +32,14 @@ val prepareSpeech by tasks.registering {
             val (expected, name) = line.split("  ")
             val target = pocketDir.file(name).asFile
             if (!target.exists() || target.sha256() != expected) {
-                val url = if (name.startsWith("assets/asr/")) {
-                    "https://huggingface.co/csukuangfj/sherpa-onnx-streaming-zipformer-en-20M-2023-02-17/resolve/d42f2d9f7ca24806fb667456a18a9f1b60f70d16/${target.name}"
+                val url = if (name.startsWith("assets/moonshine/")) {
+                    "https://download.moonshine.ai/model/small-streaming-en/quantized_26_11_02/${target.name}"
                 } else when (target.name) {
-                    "sherpa.aar" -> "https://github.com/k2-fsa/sherpa-onnx/releases/download/v1.12.39/sherpa-onnx-1.12.39.aar"
+                    "moonshine.aar" -> "https://maven-central.storage-download.googleapis.com/maven2/ai/moonshine/moonshine-voice/0.1.6/moonshine-voice-0.1.6.aar"
+                    "Moonshine-LICENSE.txt" -> "https://raw.githubusercontent.com/moonshine-ai/moonshine/v0.1.6/LICENSE"
+                    "sherpa.aar" -> "https://github.com/k2-fsa/sherpa-onnx/releases/download/v1.12.33/sherpa-onnx-1.12.33.aar"
                     "bria.wav" -> "$base/test_wavs/bria.wav"
-                    "Apache-2.0.txt" -> "https://raw.githubusercontent.com/k2-fsa/sherpa-onnx/v1.12.39/LICENSE"
+                    "Apache-2.0.txt" -> "https://raw.githubusercontent.com/k2-fsa/sherpa-onnx/v1.12.33/LICENSE"
                     "ORT-LICENSE.txt" -> "https://raw.githubusercontent.com/microsoft/onnxruntime/v1.23.2/LICENSE"
                     else -> "$base/${target.name}"
                 }
@@ -60,14 +62,27 @@ val prepareSpeech by tasks.registering {
     }
 }
 
-tasks.named("preBuild") { dependsOn(prepareSpeech) }
+// Share Sherpa's full ONNX runtime instead of packaging a second, reduced runtime.
+val moonshineDir = layout.buildDirectory.dir("moonshine")
+val unpackMoonshine by tasks.registering(Sync::class) {
+    dependsOn(prepareSpeech)
+    from(zipTree(pocketDir.file("moonshine.aar"))) {
+        include("classes.jar", "jni/*/libmoonshine*.so")
+    }
+    into(moonshineDir)
+}
+tasks.named("preBuild") { dependsOn(unpackMoonshine) }
 
 android {
     namespace = "com.luna.luna"
     compileSdk = 36
     ndkVersion = flutter.ndkVersion
-    sourceSets.getByName("main").assets.srcDir(pocketDir.dir("assets"))
-    androidResources.noCompress += "onnx"
+    sourceSets.getByName("main").apply {
+        assets.srcDir(pocketDir.dir("assets"))
+        jniLibs.srcDir(moonshineDir.get().dir("jni"))
+    }
+    androidResources.ignoreAssetsPattern = "asr"
+    androidResources.noCompress += listOf("onnx", "ort")
 
     buildFeatures {
         aidl = true
@@ -100,6 +115,7 @@ android {
 
 dependencies {
     implementation(files(pocketDir.file("sherpa.aar")).builtBy(prepareSpeech))
+    implementation(files(moonshineDir.map { it.file("classes.jar") }).builtBy(unpackMoonshine))
     implementation("dev.rikka.shizuku:api:13.1.5")
     implementation("dev.rikka.shizuku:provider:13.1.5")
 }

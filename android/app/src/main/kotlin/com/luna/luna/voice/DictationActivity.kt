@@ -132,14 +132,17 @@ class DictationActivity : Activity() {
 
     private fun fail(code: Int) {
         val permission = code == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS
+        val unavailable = code == SpeechRecognizer.ERROR_RECOGNIZER_BUSY
         title.text = when {
             permission -> "Microphone access is off"
+            unavailable -> "Couldn’t start Moonshine"
             code == SpeechRecognizer.ERROR_NO_MATCH -> "I didn’t catch that"
             else -> "Microphone unavailable"
         }
         waveform.visibility = View.GONE
         transcript.text = when {
             permission -> "Allow microphone access in Permissions."
+            unavailable -> "Check available storage and try again."
             code == SpeechRecognizer.ERROR_NO_MATCH -> "Try speaking closer to your phone."
             else -> "Check microphone access or close other recording apps."
         }

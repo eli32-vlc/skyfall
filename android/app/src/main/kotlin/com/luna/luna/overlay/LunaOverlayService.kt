@@ -7,6 +7,8 @@ import android.app.NotificationManager
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.content.SharedPreferences
+import android.content.res.ColorStateList
 import com.luna.luna.voice.SpeechPlayer
 import com.luna.luna.voice.DictationActivity
 import com.luna.luna.assistant.LunaAssistActivity
@@ -336,6 +338,7 @@ class LunaOverlayService : Service() {
     private val needsResponse get() = currentStatus == "confirm" || currentStatus == "clarify" || currentStatus == "takeover"
     private val isPaused get() = currentStatus == "paused" || currentStatus == "manual"
     private val isActiveTask get() = currentStatus == "running" || isPaused || needsResponse
+    private val hasReply get() = currentStatus == "done" || currentStatus == "report"
     private var currentTitle = "Luna"
     private var currentStep = ""
     private var currentApp = ""
@@ -347,14 +350,17 @@ class LunaOverlayService : Service() {
 
     // Views
     private var sheetContainer: View? = null
-    private var headerRow: LinearLayout? = null
+    private val voicePrefs by lazy { getSharedPreferences("voice", MODE_PRIVATE) }
+    private lateinit var readAloud: android.widget.Switch
+    private val voiceChanges = SharedPreferences.OnSharedPreferenceChangeListener { prefs, key ->
+        if (key == "auto") readAloud.isChecked = prefs.getBoolean(key, false)
+    }
     private var headerTitle: TextView? = null
     private var statusBadgeContainer: LinearLayout? = null
     private var statusBadgeDot: View? = null
     private var statusSubtitle: TextView? = null
     private var replyActionsRow: LinearLayout? = null
     private var resultTextView: TextView? = null
-    private var inlineCloseBtn: View? = null
 
     private var previewWrapper: FrameLayout? = null
     private var previewImage: ImageView? = null
@@ -393,6 +399,7 @@ class LunaOverlayService : Service() {
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
         startForegroundWithNotif()
         buildAndAttachOverlay()
+        voicePrefs.registerOnSharedPreferenceChangeListener(voiceChanges)
         isRunning = true
         mainHandler.post(previewPoller)
     }
@@ -427,16 +434,17 @@ class LunaOverlayService : Service() {
                 if (expanded && previousStatus != currentStatus && !listeningVoice) {
                     setWindowFocusable(currentStatus != "running" || currentDisplayId > 0)
                 }
-                val newAnswer = currentResult.isNotBlank() && previous != currentResult
-                if (reading && (newAnswer || currentStatus != "done")) SpeechPlayer.stop()
+                val newAnswer = currentResult.isNotBlank() &&
+                    (previous != currentResult || previousStatus != currentStatus)
+                if (reading && (newAnswer || !hasReply)) SpeechPlayer.stop()
                 if (newAnswer || previousStatus != currentStatus) startForegroundWithNotif()
-                if (newAnswer && currentStatus == "done" && expanded && !listeningVoice &&
-                    !getSystemService(android.app.KeyguardManager::class.java).isDeviceLocked &&
-                    getSharedPreferences("voice", MODE_PRIVATE).getBoolean("auto", false)) readReply()
-                if ((needsResponse || newAnswer) && !expanded && !listeningVoice &&
-                    !getSystemService(android.app.KeyguardManager::class.java).isDeviceLocked) {
-                    setBoxExpanded(true)
+                val unlocked = !getSystemService(android.app.KeyguardManager::class.java).isDeviceLocked
+                val promptArrived = needsResponse && previousStatus != currentStatus
+                if ((promptArrived || newAnswer) && !expanded && !listeningVoice && unlocked) {
+                    setBoxExpanded(true, passive = true)
                 }
+                if (newAnswer && hasReply && expanded && !listeningVoice && unlocked &&
+                    voicePrefs.getBoolean("auto", false)) readReply()
                 refreshUi()
             }
             ACTION_SET_EXPANDED -> {
@@ -447,6 +455,7 @@ class LunaOverlayService : Service() {
     }
 
     override fun onDestroy() {
+        voicePrefs.unregisterOnSharedPreferenceChangeListener(voiceChanges)
         isRunning = false
         listeningVoice = false
         mainHandler.removeCallbacks(previewPoller)
@@ -486,6 +495,7 @@ class LunaOverlayService : Service() {
                 "clarify" -> "Luna needs your input"
                 "confirm" -> "Waiting for your confirmation"
                 "done" -> "Reply ready · Tap to read"
+                "report" -> "Progress report · Tap to read"
                 "error" -> "Task failed · Tap for details"
                 else -> "Tap to ask Luna"
             })
@@ -531,7 +541,6 @@ class LunaOverlayService : Service() {
             addView(sheet)
         }
 
-        // Header row (shown only when active or displaying a message/preview)
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -541,22 +550,33 @@ class LunaOverlayService : Service() {
             ).apply {
                 bottomMargin = dp(8)
             }
-            visibility = View.GONE
         }
 
-        val hTitle = TextView(this).apply {
-            text = "Luna"
+        readAloud = android.widget.Switch(this).apply {
+            text = "Read aloud"
             setTextColor(Color.parseColor("#111113"))
             textSize = 14f
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-            maxLines = 1
-            ellipsize = TextUtils.TruncateAt.END
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            minHeight = dp(48)
+            switchPadding = dp(6)
+            thumbTintList = ColorStateList.valueOf(Color.WHITE)
+            trackTintList = ColorStateList(
+                arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
+                intArrayOf(Color.parseColor("#225DD9"), Color.parseColor("#707783")),
+            )
+            isChecked = voicePrefs.getBoolean("auto", false)
+            setOnCheckedChangeListener { _, enabled ->
+                if (enabled == voicePrefs.getBoolean("auto", false)) return@setOnCheckedChangeListener
+                voicePrefs.edit().putBoolean("auto", enabled).apply()
+                emitEvent(mapOf("type" to "auto_speak", "enabled" to enabled))
+                if (!enabled) SpeechPlayer.stop()
+                else if (hasReply && !reading) readReply()
+            }
         }
 
         val headerClose = FrameLayout(this).apply {
             layoutParams = LinearLayout.LayoutParams(dp(48), dp(48))
-            contentDescription = "Dismiss Luna"
+            contentDescription = "Hide Luna"
             setOnClickListener { setBoxExpanded(false) }
         }
         headerClose.addView(
@@ -578,14 +598,15 @@ class LunaOverlayService : Service() {
                 bottomMargin = dp(8)
             }
         }
-        header.addView(hTitle)
+        header.addView(readAloud)
+        header.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
         header.addView(TextView(this).apply {
             text = "New chat"
             textSize = 15f
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
             gravity = Gravity.CENTER
             setTextColor(Color.parseColor("#225DD9"))
-            setPadding(dp(12), 0, dp(12), 0)
+            setPadding(dp(6), 0, dp(6), 0)
             layoutParams = LinearLayout.LayoutParams(-2, dp(48))
             setOnClickListener {
                 SpeechPlayer.stop()
@@ -611,7 +632,6 @@ class LunaOverlayService : Service() {
         header.addView(headerClose)
         sheet.addView(header)
 
-        headerRow = header
         // Let the task body shrink before the keyboard can clip the composer.
         val body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val scroll = object : android.widget.ScrollView(this) {
@@ -951,14 +971,26 @@ class LunaOverlayService : Service() {
             setPadding(dp(4), 0, dp(8), 0)
             background = null
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f)
+            var keyboardRequested = false
+            fun showWhenFocused() {
+                if (!keyboardRequested || !hasWindowFocus()) return
+                keyboardRequested = false
+                post {
+                    if (expanded && isFocused && hasWindowFocus()) {
+                        context.getSystemService(InputMethodManager::class.java)
+                            .showSoftInput(this, InputMethodManager.SHOW_IMPLICIT)
+                    }
+                }
+            }
+            viewTreeObserver.addOnWindowFocusChangeListener { focused ->
+                if (focused) showWhenFocused()
+            }
             setOnTouchListener { v, event ->
-                if (event.action == MotionEvent.ACTION_UP) {
+                if (event.actionMasked == MotionEvent.ACTION_DOWN) {
                     setWindowFocusable(true)
                     v.requestFocus()
-                    mainHandler.post {
-                        val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
-                        imm.showSoftInput(v, InputMethodManager.SHOW_IMPLICIT)
-                    }
+                    keyboardRequested = true
+                    showWhenFocused()
                 }
                 false
             }
@@ -1022,19 +1054,6 @@ class LunaOverlayService : Service() {
             override fun afterTextChanged(s: Editable?) {}
         })
 
-        val closeInlineBtn = FrameLayout(this).apply {
-            layoutParams = LinearLayout.LayoutParams(dp(48), dp(48)).apply {
-                marginStart = dp(6)
-            }
-            contentDescription = "Dismiss Luna"
-            setOnClickListener { setBoxExpanded(false) }
-        }
-        closeInlineBtn.addView(
-            LucideIconView(this, "x", Color.parseColor("#6E6E73"), 1.8f).apply {
-                layoutParams = FrameLayout.LayoutParams(dp(28), dp(28), Gravity.CENTER)
-            },
-        )
-
         val micBtn = FrameLayout(this).apply {
             layoutParams = LinearLayout.LayoutParams(dp(48), dp(48)).apply {
                 marginEnd = dp(6)
@@ -1055,12 +1074,10 @@ class LunaOverlayService : Service() {
         inputRow.addView(edit)
         inputRow.addView(micBtn)
         inputRow.addView(sendBtn)
-        inputRow.addView(closeInlineBtn)
         sheet.addView(inputRow)
 
         sheetContainer = glowHost
         inputField = edit
-        inlineCloseBtn = closeInlineBtn
 
         wrapper.addView(glowHost)
         rootView = wrapper
@@ -1100,7 +1117,7 @@ class LunaOverlayService : Service() {
             SpeechPlayer.stop()
             return
         }
-        if (listeningVoice || currentStatus != "done") return
+        if (listeningVoice || !hasReply) return
         val spoken = currentResult.replace("\\n", "\n")
             .replace(Regex("(?s)```.*?```"), " ")
             .replace(Regex("!?\\[([^]]+)]\\([^)]+\\)"), "$1")
@@ -1163,7 +1180,7 @@ class LunaOverlayService : Service() {
         hideKeyboard()
         // Let foreground navigation keys reach the app, not the card's Back handler.
         if (currentDisplayId <= 0) setWindowFocusable(false)
-        val evType = if (currentStatus == "idle" || currentStatus == "done" || currentStatus == "stopped" || currentStatus == "error") "new_task" else "steer"
+        val evType = if (isActiveTask) "steer" else "new_task"
         emitEvent(mapOf("type" to evType, "text" to txt))
     }
 
@@ -1204,7 +1221,7 @@ class LunaOverlayService : Service() {
         }
     }
 
-    private fun setBoxExpanded(expand: Boolean) {
+    private fun setBoxExpanded(expand: Boolean, passive: Boolean = false) {
         expanded = expand
         val lp = params ?: return
         if (expand) {
@@ -1212,11 +1229,16 @@ class LunaOverlayService : Service() {
             lp.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
             lp.x = 0
             lp.y = dp(4)
-            // Make window focusable immediately on open so 1 tap on "Ask Luna" opens keyboard
-            lp.flags = (lp.flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE.inv()) or
-                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
-                WindowManager.LayoutParams.FLAG_DIM_BEHIND
-            lp.dimAmount = 0.22f
+            // Unsolicited replies must not take keyboard focus from another app.
+            lp.flags = if (passive) {
+                (lp.flags or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE) and
+                    WindowManager.LayoutParams.FLAG_DIM_BEHIND.inv()
+            } else {
+                (lp.flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE.inv()) or
+                    WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+                    WindowManager.LayoutParams.FLAG_DIM_BEHIND
+            }
+            lp.dimAmount = if (passive) 0f else 0.22f
             safeUpdateLayout()
             refreshUi()
             sheetContainer?.let { sc ->
@@ -1269,8 +1291,6 @@ class LunaOverlayService : Service() {
         previewWrapper?.visibility = if (showPreview) View.VISIBLE else View.GONE
 
         val showHeader = isActiveTask || showSubtitle || showPreview || hasResult
-        headerRow?.visibility = if (showHeader) View.VISIBLE else View.GONE
-        inlineCloseBtn?.visibility = if (showHeader) View.GONE else View.VISIBLE
         headerTitle?.visibility = if (showHeader && currentTitle.isNotBlank() && currentTitle != "Luna") View.VISIBLE else View.GONE
         headerTitle?.text = currentTitle
 
@@ -1285,13 +1305,9 @@ class LunaOverlayService : Service() {
                 cleanStep.equals("paused", ignoreCase = true) -> "Paused"
                 else -> cleanStep.replaceFirstChar { it.uppercase() }
             }
-            val isErrOrStop = currentStatus == "error" ||
-                currentStatus == "stopped" ||
-                cleanStep.equals("stopped", ignoreCase = true) ||
-                cleanStep.contains("error", ignoreCase = true) ||
-                cleanStep.contains("failed", ignoreCase = true)
             val (bgHex, dotHex, textHex) = when {
-                isErrOrStop -> Triple("#FEE2E2", "#DC2626", "#991B1B")
+                currentStatus == "error" -> Triple("#FEE2E2", "#DC2626", "#991B1B")
+                currentStatus == "stopped" -> Triple("#F1F3F6", "#64748B", "#334155")
                 isPaused || needsResponse -> Triple("#FEF3C7", "#D97706", "#92400E")
                 currentStatus == "done" -> Triple("#DCFCE7", "#15803D", "#14532D")
                 else -> Triple("#E9F1FF", "#225DD9", "#173F8C")
@@ -1304,7 +1320,7 @@ class LunaOverlayService : Service() {
 
         resultTextView?.visibility = if (hasResult) View.VISIBLE else View.GONE
         replyActionsRow?.visibility = if (hasResult) View.VISIBLE else View.GONE
-        listenButton?.visibility = if (currentStatus == "done") View.VISIBLE else View.GONE
+        listenButton?.visibility = if (hasReply) View.VISIBLE else View.GONE
         if (hasResult && rendered != cleanResult) {
             rendered = cleanResult
             resultTextView?.text = renderMarkdown(cleanResult)
@@ -1327,7 +1343,7 @@ class LunaOverlayService : Service() {
         inputField?.hint = when {
             currentStatus == "clarify" -> "Your answer"
             isActiveTask -> "Add instructions"
-            currentStatus == "done" -> "Ask a follow-up"
+            hasReply -> "Ask a follow-up"
             else -> "Ask Luna"
         }
     }

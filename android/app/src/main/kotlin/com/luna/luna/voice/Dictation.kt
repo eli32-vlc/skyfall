@@ -2,58 +2,81 @@ package com.luna.luna.voice
 
 import android.annotation.SuppressLint
 import android.content.Context
-import android.content.res.AssetManager
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
 import android.os.Handler
 import android.os.Looper
 import android.speech.SpeechRecognizer
-import com.k2fsa.sherpa.onnx.EndpointConfig
-import com.k2fsa.sherpa.onnx.EndpointRule
-import com.k2fsa.sherpa.onnx.OnlineModelConfig
-import com.k2fsa.sherpa.onnx.OnlineRecognizer
-import com.k2fsa.sherpa.onnx.OnlineRecognizerConfig
-import com.k2fsa.sherpa.onnx.OnlineTransducerModelConfig
+import ai.moonshine.voice.JNI
+import ai.moonshine.voice.TranscriberOption
+import java.io.File
 import java.util.concurrent.Executors
 import kotlin.math.sqrt
 
 @androidx.annotation.Keep
-class EnglishDecoder(assets: AssetManager) {
-    private val model = OnlineRecognizer(assets, OnlineRecognizerConfig(
-        modelConfig = OnlineModelConfig(
-            transducer = OnlineTransducerModelConfig(
-                encoder = "asr/encoder-epoch-99-avg-1.int8.onnx",
-                decoder = "asr/decoder-epoch-99-avg-1.int8.onnx",
-                joiner = "asr/joiner-epoch-99-avg-1.int8.onnx",
-            ),
-            tokens = "asr/tokens.txt", numThreads = 2,
-        ),
-        endpointConfig = EndpointConfig(
-            rule1 = EndpointRule(false, 8f, 0f),
-            rule2 = EndpointRule(true, 1.1f, 0f),
-            rule3 = EndpointRule(false, 45f, 0f),
-        ),
-    ))
-    private val stream = model.createStream()
-    val endpoint get() = model.isEndpoint(stream)
+class EnglishDecoder(context: Context) {
+    private val model: Int
+    private val stream: Int
+    private var pending = 0
+    private var received = 0
+    private var text = ""
+    var endpoint = false
+        private set
+
+    init {
+        JNI.ensureLibraryLoaded()
+        // The file loader avoids holding a second copy of the model on the Java heap.
+        val dir = File(context.noBackupFilesDir, "small-streaming-en-26-11-02")
+        check(dir.isDirectory || dir.mkdirs())
+        for (name in requireNotNull(context.assets.list("moonshine"))) {
+            val file = File(dir, name)
+            if (file.isFile) continue
+            val part = File(dir, "$name.part")
+            context.assets.open("moonshine/$name").use { input ->
+                part.outputStream().use { input.copyTo(it, 65536) }
+            }
+            check(part.renameTo(file))
+        }
+        model = JNI.moonshineLoadTranscriberFromFiles(
+            dir.absolutePath, JNI.MOONSHINE_MODEL_ARCH_SMALL_STREAMING,
+            arrayOf(TranscriberOption("transcription_interval", "0.32")),
+        )
+        check(model >= 0)
+        stream = JNI.moonshineCreateStream(model, 0)
+        if (stream < 0 || JNI.moonshineStartStream(model, stream) != 0) {
+            close()
+            error("Unable to start Moonshine")
+        }
+    }
 
     fun accept(samples: FloatArray): String {
-        stream.acceptWaveform(samples, 16000)
-        while (model.isReady(stream)) model.decode(stream)
-        return model.getResult(stream).text.trim().lowercase()
+        check(JNI.moonshineAddAudioToStream(model, stream, samples, 16000, 0) == 0)
+        received += samples.size
+        pending += samples.size
+        if (pending >= 5120) {
+            pending = 0
+            update(0)
+        }
+        return text
+    }
+
+    private fun update(flags: Int) {
+        val transcript = checkNotNull(JNI.moonshineTranscribeStream(model, stream, flags))
+        val lines = transcript.lines.orEmpty()
+        text = lines.joinToString(" ") { it.text.orEmpty().trim() }.trim()
+        endpoint = if (text.isEmpty()) received >= 16000 * 8 else lines.last().isComplete
     }
 
     fun finish(): String {
-        accept(FloatArray(8000))
-        stream.inputFinished()
-        while (model.isReady(stream)) model.decode(stream)
-        return model.getResult(stream).text.trim().lowercase()
+        check(JNI.moonshineStopStream(model, stream) == 0)
+        update(JNI.MOONSHINE_FLAG_FORCE_UPDATE)
+        return text
     }
 
     fun close() {
-        stream.release()
-        model.release()
+        if (stream >= 0) JNI.moonshineFreeStream(model, stream)
+        JNI.moonshineFreeTranscriber(model)
     }
 }
 
@@ -82,6 +105,9 @@ class Dictation(
             var decoder: EnglishDecoder? = null
             try {
                 if (cancelled) return@execute
+                val english = EnglishDecoder(app)
+                decoder = english
+                if (cancelled) return@execute
                 val mono = AudioFormat.CHANNEL_IN_MONO
                 val pcm = AudioFormat.ENCODING_PCM_16BIT
                 val audio = AudioRecord.Builder()
@@ -94,8 +120,6 @@ class Dictation(
                 audio.startRecording()
                 check(audio.recordingState == AudioRecord.RECORDSTATE_RECORDING)
                 deliver(ready)
-                val english = EnglishDecoder(app.assets)
-                decoder = english
                 val buffer = ShortArray(1280)
                 var received = 0
                 while (!cancelled && !finishing && received < 16000 * 45) {
@@ -117,7 +141,9 @@ class Dictation(
             } catch (_: SecurityException) {
                 deliver { error(SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) }
             } catch (_: Exception) {
-                deliver { error(SpeechRecognizer.ERROR_AUDIO) }
+                val code = if (decoder == null) SpeechRecognizer.ERROR_RECOGNIZER_BUSY
+                    else SpeechRecognizer.ERROR_AUDIO
+                deliver { error(code) }
             } catch (_: LinkageError) {
                 deliver { error(SpeechRecognizer.ERROR_RECOGNIZER_BUSY) }
             } finally {
