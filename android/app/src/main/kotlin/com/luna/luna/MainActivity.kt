@@ -23,6 +23,8 @@ import org.json.JSONObject
 import rikka.shizuku.Shizuku
 import java.util.concurrent.Executors
 
+private const val PICK_VOICE = 4104
+
 class MainActivity : FlutterActivity() {
     companion object {
         private var runtime: LunaRuntime? = null
@@ -35,6 +37,14 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun shouldDestroyEngineWithHost() = false
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (requestCode == PICK_VOICE) {
+            runtime?.voiceSelected(if (resultCode == RESULT_OK) data?.data else null)
+        } else {
+            super.onActivityResult(requestCode, resultCode, data)
+        }
+    }
 
     override fun onDestroy() {
         if (runtime?.activity === this) runtime?.activity = null
@@ -63,6 +73,55 @@ private class LunaRuntime(context: Context) : ContextWrapper(context) {
     private val mainHandler = Handler(Looper.getMainLooper())
 
     private var eventSink: EventChannel.EventSink? = null
+    private var voicePicker: MethodChannel.Result? = null
+
+    private fun pickVoice(result: MethodChannel.Result) {
+        if (voicePicker != null) return result.error("busy", "Import already running", null)
+        voicePicker = result
+        try {
+            checkNotNull(activity).startActivityForResult(
+                Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    type = "*/*"
+                }, PICK_VOICE,
+            )
+        } catch (_: Exception) {
+            voicePicker = null
+            result.error("picker", "Could not open the file picker", null)
+        }
+    }
+
+    fun voiceSelected(uri: Uri?) {
+        val result = voicePicker ?: return
+        if (uri == null) {
+            voicePicker = null
+            return result.success(false)
+        }
+        worker.execute {
+            val error = try {
+                require(uri.scheme == "content")
+                checkNotNull(contentResolver.openInputStream(uri)).use { input ->
+                    VoiceModels.install(this, input) { percent ->
+                        mainHandler.post {
+                            eventSink?.success(mapOf("type" to "voice_import", "percent" to percent))
+                        }
+                    }
+                }
+                null
+            } catch (_: Exception) {
+                "Check the Luna Voice ZIP and free up 350 MB, then retry."
+            }
+            mainHandler.post {
+                voicePicker = null
+                if (error == null) {
+                    VoiceModels.setEnabled(this, true)
+                    result.success(true)
+                } else {
+                    result.error("voice", error, null)
+                }
+            }
+        }
+    }
 
     private val shizukuPermListener = Shizuku.OnRequestPermissionResultListener { _, grantResult ->
         mainHandler.post {
@@ -175,6 +234,8 @@ private class LunaRuntime(context: Context) : ContextWrapper(context) {
                     SpeechPlayer.stop()
                     result.success(true)
                 }
+                "importVoice" -> pickVoice(result)
+                "voiceInstalled" -> result.success(VoiceModels.installed(this))
                 "voiceModels" -> {
                     call.argument<Boolean>("enabled")?.let { VoiceModels.setEnabled(this, it) }
                     result.success(VoiceModels.enabled(this))

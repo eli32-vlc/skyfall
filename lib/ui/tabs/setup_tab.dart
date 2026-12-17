@@ -120,15 +120,35 @@ class SetupTab extends StatelessWidget {
         LunaSectionCard(
           child: Column(
             children: [
-              LunaToggleTile(
-                icon: LucideIcons.cpu,
-                title: 'On-device models',
-                subtitle: c.voiceModelsEnabled
-                    ? 'Turn off to free voice model memory'
-                    : 'Pocket TTS and Moonshine are off',
-                value: c.voiceModelsEnabled,
-                onChanged: c.setVoiceModels,
-              ),
+              if (c.voiceProgress case final int progress) ...[
+                LunaSettingTile(
+                  icon: LucideIcons.packageOpen,
+                  title: 'Importing English voice · $progress%',
+                  subtitle: 'Checking model files',
+                ),
+                LinearProgressIndicator(value: progress / 100),
+              ] else if (!c.voiceInstalled)
+                LunaSettingTile(
+                  icon: LucideIcons.fileArchive,
+                  title: 'Import voice pack',
+                  subtitle: c.importError ??
+                      'Choose the Luna Voice ZIP for offline speech and dictation. Chat and automation work without it.',
+                  trailing: FilledButton.tonal(
+                    onPressed: c.importVoice,
+                    child: const Text('Import'),
+                  ),
+                  onTap: c.importVoice,
+                )
+              else
+                LunaToggleTile(
+                  icon: LucideIcons.cpu,
+                  title: 'On-device models',
+                  subtitle: c.voiceModelsEnabled
+                      ? 'English voice pack installed · 328 MB'
+                      : 'Installed · Voice off',
+                  value: c.voiceModelsEnabled,
+                  onChanged: c.setVoiceModels,
+                ),
               if (c.voiceModelsEnabled) ...[
                 const Divider(indent: 56),
                 LunaSettingTile(
@@ -158,8 +178,8 @@ class SetupTab extends StatelessWidget {
                   title: 'Moonshine v2',
                   subtitle: c.status.micPermission
                       ? 'English · Sends when you pause'
-                      : 'Microphone access is off',
-                  onTap: c.bridge.appSettings,
+                      : 'Allow microphone access',
+                  onTap: c.status.micPermission ? c.bridge.appSettings : c.requestMicPermission,
                 ),
               ],
             ],

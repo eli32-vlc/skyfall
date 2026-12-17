@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 
 import '../models/luna_models.dart';
 import '../models/automation.dart';
@@ -34,7 +35,10 @@ class LunaController extends ChangeNotifier {
   bool onboardingDone = true;
   bool initialized = false;
   bool autoSpeak = false;
-  bool voiceModelsEnabled = true;
+  bool voiceModelsEnabled = false;
+  bool voiceInstalled = false;
+  int? voiceProgress;
+  String? importError;
   bool previewing = false;
   bool speaking = false;
   String? voiceError;
@@ -51,6 +55,7 @@ class LunaController extends ChangeNotifier {
   Future<void> init() async {
     onboardingDone = await storage.loadOnboardingDone();
     fastMode = await storage.loadFastMode();
+    voiceInstalled = await bridge.voiceInstalled();
     voiceModelsEnabled = await bridge.voiceModels();
     autoSpeak = await bridge.autoSpeak();
     apiConfig = await storage.loadApiConfig();
@@ -90,6 +95,24 @@ class LunaController extends ChangeNotifier {
   void openPermissionsOnboarding() {
     onboardingDone = false;
     notifyListeners();
+  }
+
+  Future<void> importVoice() async {
+    if (voiceProgress != null) return;
+    voiceProgress = 0;
+    importError = null;
+    notifyListeners();
+    try {
+      if (await bridge.importVoice()) {
+        voiceInstalled = await bridge.voiceInstalled();
+        voiceModelsEnabled = await bridge.voiceModels();
+      }
+    } on PlatformException catch (e) {
+      importError = e.message ?? 'Could not import the voice pack.';
+    } finally {
+      voiceProgress = null;
+      notifyListeners();
+    }
   }
 
   Future<void> setVoiceModels(bool enabled) async {
@@ -662,6 +685,12 @@ class LunaController extends ChangeNotifier {
       case 'auto_speak':
         autoSpeak = event['enabled'] == true;
         notifyListeners();
+        break;
+      case 'voice_import':
+        if (voiceProgress != null) {
+          voiceProgress = event['percent'] as int;
+          notifyListeners();
+        }
         break;
       case 'speaking':
         speaking = true;

@@ -22,7 +22,11 @@ class _Form extends LunaBridge {
   }) async {
     expect(transition, 0, reason: 'Captured the previous screen');
     if (postTapReads != null) {
-      expect(postTapReads, lessThanOrEqualTo(5), reason: 'Exhausted polling budget');
+      expect(
+        postTapReads,
+        lessThanOrEqualTo(5),
+        reason: 'Exhausted polling budget',
+      );
       postTapReads = null;
     }
     return {'ok': true, 'displayId': displayId};

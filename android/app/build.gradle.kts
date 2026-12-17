@@ -10,10 +10,13 @@ plugins {
 }
 
 val pocketDir = layout.projectDirectory.dir("pocket")
-val prepareSpeech by tasks.registering {
-    val checksums = file("speech.sha256")
+val checksums = file("speech.sha256")
+val speechFiles = checksums.readLines().filter { it.isNotBlank() }
+    .associate { it.substringAfter("  ") to it.substringBefore("  ") }
+fun prepareFiles(taskName: String, models: Boolean) = tasks.register(taskName) {
+    val files = speechFiles.filterKeys { it.startsWith("assets/") == models }
     inputs.file(checksums)
-    outputs.dir(pocketDir)
+    outputs.files(files.keys.map { pocketDir.file(it) })
     doLast {
         val base = "https://huggingface.co/csukuangfj2/sherpa-onnx-pocket-tts-int8-2026-01-26/resolve/4145e1e8ec6c81dc73a28641c6ab031ab57ea5b3"
         fun File.sha256(): String {
@@ -28,8 +31,7 @@ val prepareSpeech by tasks.registering {
             }
             return digest.digest().joinToString("") { "%02x".format(it) }
         }
-        checksums.readLines().forEach { line ->
-            val (expected, name) = line.split("  ")
+        files.forEach { (name, expected) ->
             val target = pocketDir.file(name).asFile
             if (!target.exists() || target.sha256() != expected) {
                 val url = if (name.startsWith("assets/moonshine/")) {
@@ -62,6 +64,41 @@ val prepareSpeech by tasks.registering {
     }
 }
 
+val prepareSpeech = prepareFiles("prepareSpeech", false)
+val prepareModels = prepareFiles("prepareModels", true)
+val voiceAssets = layout.buildDirectory.dir("voiceAssets")
+val prepareVoiceManifest by tasks.registering {
+    dependsOn(prepareModels)
+    inputs.files(prepareModels)
+    inputs.file(checksums)
+    outputs.dir(voiceAssets)
+    doLast {
+        val directory = voiceAssets.get().asFile
+        directory.mkdirs()
+        directory.resolve("voice-pack.txt").writeText(
+            speechFiles.filterKeys { it.startsWith("assets/") }.entries.joinToString("\n") { (name, sha) ->
+                "$sha ${pocketDir.file(name).asFile.length()} ${name.removePrefix("assets/")}"
+            },
+        )
+    }
+}
+val voiceLicenses by tasks.registering(Sync::class) {
+    dependsOn(prepareModels)
+    from(pocketDir.dir("assets")) { include("**/LICENSE", "**/*LICENSE.txt", "**/Apache-2.0.txt") }
+    into(layout.buildDirectory.dir("voiceLicenses"))
+}
+tasks.register<Zip>("voicePack") {
+    dependsOn(prepareModels)
+    from(pocketDir.dir("assets")) {
+        include(speechFiles.keys.filter { it.startsWith("assets/") }.map { it.removePrefix("assets/") })
+    }
+    includeEmptyDirs = false
+    isPreserveFileTimestamps = false
+    isReproducibleFileOrder = true
+    archiveFileName.set("Luna-Voice-English-v1.zip")
+    destinationDirectory.set(layout.buildDirectory.dir("outputs/voice"))
+}
+
 // Share Sherpa's full ONNX runtime instead of packaging a second, reduced runtime.
 val moonshineDir = layout.buildDirectory.dir("moonshine")
 val unpackMoonshine by tasks.registering(Sync::class) {
@@ -71,18 +108,18 @@ val unpackMoonshine by tasks.registering(Sync::class) {
     }
     into(moonshineDir)
 }
-tasks.named("preBuild") { dependsOn(unpackMoonshine) }
+tasks.named("preBuild") { dependsOn(unpackMoonshine, prepareVoiceManifest, voiceLicenses) }
 
 android {
     namespace = "com.luna.luna"
     compileSdk = 36
     ndkVersion = flutter.ndkVersion
     sourceSets.getByName("main").apply {
-        assets.srcDir(pocketDir.dir("assets"))
+        assets.srcDir(voiceAssets.get().asFile)
+        assets.srcDir(layout.buildDirectory.dir("voiceLicenses").get().asFile)
         jniLibs.srcDir(moonshineDir.get().dir("jni"))
     }
-    androidResources.ignoreAssetsPattern = "asr"
-    androidResources.noCompress += listOf("onnx", "ort")
+    packaging.jniLibs.useLegacyPackaging = true
 
     buildFeatures {
         aidl = true

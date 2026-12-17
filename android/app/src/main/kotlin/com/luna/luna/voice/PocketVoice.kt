@@ -1,7 +1,7 @@
 package com.luna.luna.voice
 
 import android.content.Context
-import android.content.res.AssetManager
+import java.io.File
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioFormat
@@ -29,19 +29,20 @@ class AudioCallback(
     }
 }
 
-class PocketVoice(assets: AssetManager) {
-    private val voice = WaveReader.readWave(assets, "pocket/bria.wav")
-    private val engine = OfflineTts(assets, OfflineTtsConfig(
+class PocketVoice(private val directory: File) {
+    private fun path(name: String) = File(directory, "pocket/$name").absolutePath
+    private val voice = WaveReader.readWave(path("bria.wav"))
+    private val engine = OfflineTts(null, OfflineTtsConfig(
         model = OfflineTtsModelConfig(
             numThreads = 2,
             pocket = OfflineTtsPocketModelConfig(
-                lmFlow = "pocket/lm_flow.int8.onnx",
-                lmMain = "pocket/lm_main.int8.onnx",
-                encoder = "pocket/encoder.onnx",
-                decoder = "pocket/decoder.int8.onnx",
-                textConditioner = "pocket/text_conditioner.onnx",
-                vocabJson = "pocket/vocab.json",
-                tokenScoresJson = "pocket/token_scores.json",
+                lmFlow = path("lm_flow.int8.onnx"),
+                lmMain = path("lm_main.int8.onnx"),
+                encoder = path("encoder.onnx"),
+                decoder = path("decoder.int8.onnx"),
+                textConditioner = path("text_conditioner.onnx"),
+                vocabJson = path("vocab.json"),
+                tokenScoresJson = path("token_scores.json"),
                 voiceEmbeddingCacheCapacity = 1,
             ),
         ),
@@ -119,7 +120,7 @@ object SpeechPlayer {
             var error: String? = null
             try {
                 if (id != session || !VoiceModels.enabled(app)) return@execute
-                val voice = model ?: PocketVoice(app.assets).also { model = it }
+                val voice = model ?: PocketVoice(VoiceModels.directory(app)).also { model = it }
                 if (id != session) return@execute
                 val format = AudioFormat.ENCODING_PCM_FLOAT
                 val mono = AudioFormat.CHANNEL_OUT_MONO

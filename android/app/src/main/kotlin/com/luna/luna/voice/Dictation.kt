@@ -27,18 +27,7 @@ class EnglishDecoder(context: Context) {
 
     init {
         JNI.ensureLibraryLoaded()
-        // The file loader avoids holding a second copy of the model on the Java heap.
-        val dir = File(context.noBackupFilesDir, "small-streaming-en-26-11-02")
-        check(dir.isDirectory || dir.mkdirs())
-        for (name in requireNotNull(context.assets.list("moonshine"))) {
-            val file = File(dir, name)
-            if (file.isFile) continue
-            val part = File(dir, "$name.part")
-            context.assets.open("moonshine/$name").use { input ->
-                part.outputStream().use { input.copyTo(it, 65536) }
-            }
-            check(part.renameTo(file))
-        }
+        val dir = File(VoiceModels.directory(context), "moonshine")
         model = JNI.moonshineLoadTranscriberFromFiles(
             dir.absolutePath, JNI.MOONSHINE_MODEL_ARCH_SMALL_STREAMING,
             arrayOf(TranscriberOption("transcription_interval", "0.32")),

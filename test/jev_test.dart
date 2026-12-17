@@ -137,7 +137,17 @@ void main() {
       expect(labels.contains('Jev deciding…'), scenario != 'disabled');
       expect(run.jevCalls, jevCalls);
       expect(run.jevActive, isFalse);
-      if (scenario == 'delegate') expect(run.jevLabel, '1 Jev decision');
+      if (scenario == 'delegate') {
+        expect(run.jevLabel, '1 Jev decision');
+        expect(
+          labels,
+          containsAllInOrder([
+            'Jev deciding…',
+            'Jev chose a tap',
+            'Main model checking Jev’s step',
+          ]),
+        );
+      }
       if (scenario == 'offline') expect(run.jevLabel, contains('fallback'));
       if (scenario == 'disabled') expect(run.jevLabel, 'Main model only');
       expect(jevCalls, scenario == 'disabled' ? 0 : 1);

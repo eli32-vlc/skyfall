@@ -10,6 +10,5 @@ https://github.com/kyutai-labs/delayed-streams-modeling
 sherpa-onnx, Copyright k2-fsa contributors, Apache License 2.0 (pocket/Apache-2.0.txt)
 https://github.com/k2-fsa/sherpa-onnx
 ONNX Runtime, Microsoft Corporation, MIT (pocket/ORT-LICENSE.txt)
-English input: Icefall LibriSpeech Zipformer 20M by desh2608,
-exported by csukuangfj under Apache 2.0 (pocket/Apache-2.0.txt)
-https://huggingface.co/csukuangfj/sherpa-onnx-streaming-zipformer-en-20M-2023-02-17
+English input: Moonshine small streaming (Moonshine-LICENSE.txt)
+https://huggingface.co/moonshine-ai/model

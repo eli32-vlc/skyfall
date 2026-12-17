@@ -13,9 +13,19 @@ void main() {
     const channel = MethodChannel('com.luna.luna/bridge');
     final messenger = tester.binding.defaultBinaryMessenger;
     var enabled = true;
+    var attempts = 0;
     final calls = <String>[];
     messenger.setMockMethodCallHandler(channel, (call) async {
       calls.add(call.method);
+      if (call.method == 'importVoice') {
+        attempts++;
+        if (attempts == 1) return false;
+        if (attempts == 2) {
+          throw PlatformException(code: 'voice', message: 'Invalid ZIP');
+        }
+        return true;
+      }
+      if (call.method == 'voiceInstalled') return true;
       if (call.method == 'voiceModels') {
         enabled = call.arguments['enabled'] ?? enabled;
         return enabled;
@@ -36,6 +46,17 @@ void main() {
       ),
     );
     final toggle = find.text('On-device models');
+    expect(find.text('Automations'), findsOneWidget);
+    expect(find.text('Pocket TTS'), findsNothing);
+    for (var i = 0; i < 3; i++) {
+      expect(toggle, findsNothing);
+      await tester.tap(find.text('Import'));
+      await tester.pumpAndSettle();
+      if (i == 1) expect(find.text('Invalid ZIP'), findsOneWidget);
+    }
+    expect(find.text('Import'), findsNothing);
+    expect(find.text('Pocket TTS'), findsOneWidget);
+    calls.clear();
     await tester.tap(toggle);
     await tester.pumpAndSettle();
     expect(enabled, isFalse);

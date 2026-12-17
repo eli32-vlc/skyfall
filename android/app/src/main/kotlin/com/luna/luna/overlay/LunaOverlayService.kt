@@ -1291,7 +1291,8 @@ class LunaOverlayService : Service() {
         val hasResult = cleanResult.isNotEmpty() && !isActiveTask
         val showPreview = hasPreviewFrame && currentDisplayId > 0 && isActiveTask && currentStatus != "clarify"
         val cleanStep = currentStep.trim()
-        val showSubtitle = !(hasResult && currentStatus == "done") && cleanStep.isNotEmpty() && !cleanStep.equals("Ready", ignoreCase = true)
+        val showSubtitle = modelUsage.isNotBlank() ||
+            (!(hasResult && currentStatus == "done") && cleanStep.isNotEmpty() && !cleanStep.equals("Ready", ignoreCase = true))
 
         if (expanded) {
             rootView?.visibility = View.VISIBLE

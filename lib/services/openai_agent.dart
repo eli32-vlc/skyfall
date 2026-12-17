@@ -404,7 +404,13 @@ class OpenAiAgent {
         final target = jevTarget;
         jevTarget = null;
         if (canDelegate) {
-          emit(run.copyWith(jevCalls: run.jevCalls + 1, jevActive: true));
+          emit(
+            run.copyWith(
+              jevCalls: run.jevCalls + 1,
+              jevActive: true,
+              jevSelection: '',
+            ),
+          );
           try {
             final choice = await Jev(jev, _client).navigate(
               target: target,
@@ -445,6 +451,12 @@ class OpenAiAgent {
           } finally {
             final updated = run.copyWith(
               jevActive: false,
+              jevSelection: switch (plan?['action']) {
+                'click_node' || 'tap' => 'Jev chose a tap',
+                'swipe' => 'Jev chose to scroll',
+                'wait' => 'Jev chose to wait',
+                _ => '',
+              },
               jevDecisions: run.jevDecisions + (plan == null ? 0 : 1),
             );
             if (_stopped || _interruptCurrentRequest) {
@@ -461,6 +473,9 @@ class OpenAiAgent {
         }
       }
       if (_stopped || _interruptCurrentRequest) continue;
+      final verifying = plan == null && run.jevSelection.isNotEmpty;
+      if (verifying)
+        emit(run.copyWith(jevSelection: 'Main model checking Jev’s step'));
       Object? lastApiError;
       final maxApiRetries = reportOnly ? 1 : 40;
       for (
@@ -489,6 +504,7 @@ class OpenAiAgent {
             history: history,
             todos: todos,
           ).timeout(Duration(seconds: reportOnly ? 20 : 45));
+          if (verifying) run = run.copyWith(jevSelection: '');
           break;
         } catch (e) {
           if (e is TimeoutException) _abortInFlightHttp();
@@ -736,7 +752,11 @@ class OpenAiAgent {
               history.add('Tap failed. Recheck the display.');
             }
             if (tap['ok'] == true && screen.layout != null) {
-              await _waitForLayout(captureDisplayId, tapClock, beforeTap: screen.layout);
+              await _waitForLayout(
+                captureDisplayId,
+                tapClock,
+                beforeTap: screen.layout,
+              );
             } else {
               await _wait(fastMode ? 180 : 350);
             }
