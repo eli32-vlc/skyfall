@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+
 import '../../state/luna_controller.dart';
 import '../luna_theme.dart';
 import '../screens/app_access_screen.dart';
@@ -26,13 +27,15 @@ class SetupTab extends StatelessWidget {
               Row(
                 children: [
                   Icon(
-                    mode == 'shizuku' ? LucideIcons.terminal : LucideIcons.shield,
+                    mode == 'shizuku'
+                        ? LucideIcons.terminal
+                        : LucideIcons.shield,
                     size: 18,
                     color: scheme.primary,
                   ),
                   const SizedBox(width: 8),
                   const Text(
-                    'Engine',
+                    'App control',
                     style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
                   ),
                   const Spacer(),
@@ -70,15 +73,21 @@ class SetupTab extends StatelessWidget {
                   child: running
                       ? FilledButton.tonal(
                           onPressed: c.busy ? null : () => c.stopDaemon(),
-                          child: const Text('Stop engine'),
+                          child: const Text('Disconnect'),
                         )
                       : FilledButton(
                           onPressed: c.busy
                               ? null
                               : () => mode == 'shizuku'
-                                  ? c.activateShizuku()
-                                  : c.activateRoot(),
-                          child: Text(c.busy ? 'Connecting...' : 'Enable engine'),
+                                    ? c.activateShizuku()
+                                    : c.activateRoot(),
+                          child: Text(
+                            c.busy
+                                ? 'Connecting…'
+                                : mode == 'root'
+                                ? 'Connect Root'
+                                : 'Connect Shizuku',
+                          ),
                         ),
                 ),
               ),
@@ -93,6 +102,45 @@ class SetupTab extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 14),
+        const LunaSectionLabel('Voice'),
+        LunaSectionCard(
+          child: Column(
+            children: [
+              LunaSettingTile(
+                icon: LucideIcons.audioLines,
+                title: 'Pocket TTS',
+                subtitle:
+                    c.voiceError ??
+                    (c.previewing
+                        ? (c.speaking ? 'Playing preview' : 'Preparing voice…')
+                        : 'English · On device'),
+                trailing: FilledButton.tonal(
+                  onPressed: c.togglePreview,
+                  child: Text(c.previewing ? 'Stop' : 'Preview'),
+                ),
+              ),
+              const Divider(indent: 56),
+              LunaToggleTile(
+                icon: LucideIcons.volume2,
+                title: 'Read replies aloud',
+                subtitle: 'When the card is open',
+                value: c.autoSpeak,
+                onChanged: c.setAutoSpeak,
+              ),
+              const Divider(indent: 56),
+              LunaSettingTile(
+                icon: LucideIcons.mic,
+                title: 'Voice input',
+                subtitle: c.status.micPermission
+                    ? 'English · Sends when you pause'
+                    : 'Microphone access is off',
+                onTap: c.bridge.appSettings,
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 14),
+        const LunaSectionLabel('Open Luna'),
         LunaSectionCard(
           child: Column(
             children: [
@@ -112,9 +160,11 @@ class SetupTab extends StatelessWidget {
                 const Divider(indent: 56),
               ],
               LunaSettingTile(
-                icon: LucideIcons.mic,
+                icon: LucideIcons.messageCircle,
                 title: 'Default assistant',
-                subtitle: c.status.isDefaultAssistant ? 'Active' : 'Not set',
+                subtitle: c.status.isDefaultAssistant
+                    ? 'Swipe from a bottom corner or hold Home'
+                    : 'Use Android’s assistant gesture',
                 trailing: c.status.isDefaultAssistant
                     ? const Icon(
                         LucideIcons.check,
@@ -132,12 +182,36 @@ class SetupTab extends StatelessWidget {
               const Divider(indent: 56),
               LunaToggleTile(
                 icon: LucideIcons.power,
-                title: 'Power button long-press',
-                subtitle: 'Hold Power to summon Luna',
+                title: 'Hold Power',
+                subtitle: 'On supported phones',
                 value: c.status.powerButtonTrigger,
                 onChanged: (v) => c.setPowerButtonTrigger(v),
               ),
               const Divider(indent: 56),
+              LunaSettingTile(
+                icon: LucideIcons.panelsTopLeft,
+                title: 'Quick Settings tile',
+                subtitle: 'Open Luna from the shade',
+                onTap: () async {
+                  final added = await c.bridge.addTile();
+                  if (!context.mounted) return;
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text(
+                        added ? 'Luna is in Quick Settings' : 'Edit Quick Settings and drag Luna into your tiles.',
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 14),
+        const LunaSectionLabel('Tasks and privacy'),
+        LunaSectionCard(
+          child: Column(
+            children: [
               LunaSettingTile(
                 icon: LucideIcons.layoutGrid,
                 title: 'App access',
@@ -154,7 +228,7 @@ class SetupTab extends StatelessWidget {
               LunaToggleTile(
                 icon: LucideIcons.monitorSmartphone,
                 title: 'Background display',
-                subtitle: 'Run apps on virtual screen',
+                subtitle: 'Open apps inside the floating card',
                 value: c.useBackground,
                 onChanged: (v) => c.setUseBackground(v),
               ),
@@ -185,6 +259,32 @@ class SetupTab extends StatelessWidget {
                 for (int i = 0; i < c.history.take(5).length; i++) ...[
                   if (i > 0) const Divider(indent: 16),
                   ListTile(
+                    onTap: () {
+                      final item = c.history[i];
+                      showModalBottomSheet<void>(
+                        context: context,
+                        showDragHandle: true,
+                        useSafeArea: true,
+                        builder: (_) => SingleChildScrollView(
+                          padding: const EdgeInsets.fromLTRB(24, 0, 24, 40),
+                          child: SelectionArea(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  item.goal,
+                                  style: Theme.of(context).textTheme.titleLarge,
+                                ),
+                                const SizedBox(height: 16),
+                                Text(
+                                  item.result.isEmpty ? 'Stopped' : item.result,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      );
+                    },
                     title: Text(
                       c.history[i].goal,
                       maxLines: 1,
@@ -214,7 +314,8 @@ class SetupTab extends StatelessWidget {
                         'paused' => 'Paused',
                         _ => c.history[i].status,
                       },
-                      active: c.history[i].status == 'done' ||
+                      active:
+                          c.history[i].status == 'done' ||
                           c.history[i].status == 'running',
                     ),
                   ),

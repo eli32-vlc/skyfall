@@ -32,7 +32,7 @@ class PermissionsOnboardingScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: 6),
                   const Text(
-                    'Grant permissions so Luna can run in the background and listen when summoned.',
+                    'Choose what Luna can access. You can change this later in Setup.',
                     style: TextStyle(fontSize: 14, color: LunaColors.muted),
                   ),
                   const SizedBox(height: 20),
@@ -42,7 +42,7 @@ class PermissionsOnboardingScreen extends StatelessWidget {
                         _PermRow(
                           icon: LucideIcons.layers,
                           title: 'Draw over apps',
-                          subtitle: 'Show the floating Ask Luna box anywhere',
+                          subtitle: 'Show Luna over your current app',
                           granted: st.overlayPermission,
                           actionLabel: 'Allow',
                           onAction: () => c.bridge.requestOverlayPermission(),
@@ -51,7 +51,7 @@ class PermissionsOnboardingScreen extends StatelessWidget {
                         _PermRow(
                           icon: LucideIcons.mic,
                           title: 'Microphone',
-                          subtitle: 'Speak commands with the mic button',
+                          subtitle: 'Transcribe English on this device',
                           granted: st.micPermission,
                           actionLabel: 'Allow',
                           onAction: () => c.requestMicPermission(),
@@ -60,7 +60,7 @@ class PermissionsOnboardingScreen extends StatelessWidget {
                         _PermRow(
                           icon: LucideIcons.bell,
                           title: 'Notifications',
-                          subtitle: 'Keep background tasks alive',
+                          subtitle: 'Return to a running task',
                           granted: st.notificationPermission,
                           actionLabel: 'Allow',
                           onAction: () => c.requestNotificationPermission(),
@@ -102,7 +102,7 @@ class PermissionsOnboardingScreen extends StatelessWidget {
                         _PermRow(
                           icon: LucideIcons.sparkles,
                           title: 'Default assistant',
-                          subtitle: 'Summon Luna with gesture or Power button',
+                          subtitle: 'Open Luna with a gesture',
                           granted: st.isDefaultAssistant,
                           actionLabel: 'Set',
                           onAction: () => c.setDefaultAssistant(),

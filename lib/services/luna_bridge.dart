@@ -46,9 +46,12 @@ class LunaBridge {
     return res ?? const {'ok': false};
   }
 
-  Future<void> setIslandPosition(bool behindCamera) async {
-    await _channel.invokeMethod('setIslandPosition', {'behindCamera': behindCamera});
-  }
+  Future<String?> previewVoice() => _channel.invokeMethod<String>('previewVoice');
+  Future<void> stopSpeech() => _channel.invokeMethod<void>('stopSpeech');
+  Future<bool> autoSpeak([bool? enabled]) async =>
+      await _channel.invokeMethod<bool>('autoSpeak', {'enabled': enabled}) ?? false;
+  Future<bool> addTile() async => await _channel.invokeMethod<bool>('addTile') ?? false;
+  Future<void> appSettings() => _channel.invokeMethod<void>('appSettings');
 
   Future<Map<dynamic, dynamic>> startShizuku() async {
     final res =

@@ -43,6 +43,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     return AnimatedBuilder(
       animation: c,
       builder: (context, _) {
+        if (!c.initialized) {
+          return const Scaffold(body: Center(child: CircularProgressIndicator()));
+        }
         if (c.needsOnboarding) {
           return PermissionsOnboardingScreen(controller: c);
         }
@@ -55,7 +58,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 child: FilledButton.tonalIcon(
                   onPressed: () => c.openFloatingCard(),
                   icon: const Icon(LucideIcons.arrowUpRight, size: 16),
-                  label: const Text('Open'),
+                  label: Text(c.activeRun == null ? 'Ask Luna' : 'View task'),
                   style: FilledButton.styleFrom(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 14,

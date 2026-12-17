@@ -55,7 +55,8 @@ object LunaDaemonManager {
     }
 
     fun getStatus(): JSONObject {
-        val rootAvailable = detectSuPrefix() != null
+        val rootAvailable = activeMode == "root" ||
+            System.getenv("PATH").orEmpty().split(':').any { java.io.File(it, "su").canExecute() }
         val shizukuRunning = try {
             Shizuku.pingBinder()
         } catch (_: Throwable) {
@@ -179,6 +180,8 @@ object LunaDaemonManager {
             "settings put secure voice_interaction_service $component",
             repairRecogCmd,
             "settings put secure assist_structure_enabled 1 2>/dev/null || true",
+            "settings put secure assist_long_press_home_enabled 1 2>/dev/null || true",
+            "settings put secure assist_touch_gesture_enabled 1 2>/dev/null || true",
             "appops set $pkg SYSTEM_ALERT_WINDOW allow 2>/dev/null || true",
             "cmd role add-role-holder --user 0 android.app.role.ASSISTANT $pkg 2>/dev/null || true",
         ).joinToString(" && ")

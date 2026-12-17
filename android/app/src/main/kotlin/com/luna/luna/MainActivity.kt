@@ -9,6 +9,7 @@ import android.os.Looper
 import android.provider.Settings
 import com.luna.luna.bridge.LunaDaemonManager
 import com.luna.luna.overlay.LunaOverlayService
+import com.luna.luna.voice.SpeechPlayer
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.EventChannel
@@ -106,9 +107,34 @@ class MainActivity : FlutterActivity() {
                     }
                 }
 
-                "setIslandPosition" -> {
-                    val behindCamera = call.argument<Boolean>("behindCamera") ?: false
-                    LunaOverlayService.setIslandBehindCamera(this, behindCamera)
+                "previewVoice" -> {
+                    SpeechPlayer.speak(this, "Hi, I’m Luna. This is how I sound.", {
+                        eventSink?.success(mapOf("type" to "speaking"))
+                    }) { error -> result.success(error) }
+                }
+                "stopSpeech" -> {
+                    SpeechPlayer.stop()
+                    result.success(true)
+                }
+                "autoSpeak" -> {
+                    val prefs = getSharedPreferences("voice", MODE_PRIVATE)
+                    call.argument<Boolean>("enabled")?.let {
+                        prefs.edit().putBoolean("auto", it).apply()
+                        if (!it) SpeechPlayer.stop()
+                    }
+                    result.success(prefs.getBoolean("auto", false))
+                }
+                "addTile" -> {
+                    if (Build.VERSION.SDK_INT >= 33) {
+                        getSystemService(android.app.StatusBarManager::class.java).requestAddTileService(
+                            android.content.ComponentName(this, com.luna.luna.assistant.LunaQuickTileService::class.java),
+                            "Luna", android.graphics.drawable.Icon.createWithResource(this, R.drawable.ic_luna),
+                            mainExecutor,
+                        ) { code -> result.success(code == 1 || code == 2) }
+                    } else result.success(false)
+                }
+                "appSettings" -> {
+                    startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
                     result.success(true)
                 }
 

@@ -10,16 +10,16 @@ class LunaStorage {
   static const _kAllowedApps = 'luna_allowed_apps';
   static const _kMemories = 'luna_memories';
   static const _kOnboardingDone = 'luna_onboarding_done';
-  static const _kIslandBehindCamera = 'luna_island_behind_camera';
+  static const _kFast = 'luna_fast';
 
-  Future<bool> loadIslandBehindCamera() async {
+  Future<bool> loadFastMode() async {
     final prefs = await SharedPreferences.getInstance();
-    return prefs.getBool(_kIslandBehindCamera) ?? false;
+    return prefs.getBool(_kFast) ?? true;
   }
 
-  Future<void> saveIslandBehindCamera(bool behind) async {
+  Future<void> saveFastMode(bool enabled) async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool(_kIslandBehindCamera, behind);
+    await prefs.setBool(_kFast, enabled);
   }
 
   Future<bool> loadOnboardingDone() async {

@@ -1,15 +1,15 @@
 import 'package:flutter/material.dart';
 
 class LunaColors {
-  static const seed = Color(0xFF0F766E);
-  static const bg = Color(0xFFF4F7F6);
+  static const seed = Color(0xFF225DD9);
+  static const bg = Color(0xFFF5F6FA);
   static const surface = Color(0xFFFFFFFF);
-  static const surfaceAlt = Color(0xFFE9F0EE);
-  static const border = Color(0xFFDDE6E3);
-  static const text = Color(0xFF171D1B);
-  static const muted = Color(0xFF566360);
-  static const subtle = Color(0xFF7D8B88);
-  static const accent = Color(0xFF0F766E);
+  static const surfaceAlt = Color(0xFFEDF1FA);
+  static const border = Color(0xFFE1E5EF);
+  static const text = Color(0xFF141922);
+  static const muted = Color(0xFF525E72);
+  static const subtle = Color(0xFF68758A);
+  static const accent = seed;
   static const green = Color(0xFF15803D);
   static const red = Color(0xFFDC2626);
 }
@@ -22,10 +22,10 @@ ThemeData buildLunaTheme() {
   ).copyWith(
     primary: LunaColors.seed,
     onPrimary: Colors.white,
-    primaryContainer: const Color(0xFFD9F0EB),
-    onPrimaryContainer: const Color(0xFF0B3D38),
-    secondaryContainer: const Color(0xFFE4EFEC),
-    onSecondaryContainer: const Color(0xFF163530),
+    primaryContainer: const Color(0xFFE5EEFF),
+    onPrimaryContainer: const Color(0xFF173F8C),
+    secondaryContainer: const Color(0xFFE6EEFF),
+    onSecondaryContainer: const Color(0xFF173F8C),
     surface: LunaColors.bg,
     surfaceContainerLowest: Colors.white,
     surfaceContainerLow: Colors.white,
