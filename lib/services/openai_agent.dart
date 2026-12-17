@@ -169,8 +169,9 @@ class OpenAiAgent {
               : 0;
       var frame = await bridge.captureFrame(
         captureDisplayId,
-        quality: fastMode ? 55 : 75,
+        quality: fastMode ? 62 : 78,
         maxWidth: fastMode ? 540 : 720,
+        grid: true,
       );
 
       if (frame['ok'] != true) {
@@ -182,8 +183,9 @@ class OpenAiAgent {
           );
           frame = await bridge.captureFrame(
             0,
-            quality: fastMode ? 55 : 75,
+            quality: fastMode ? 62 : 78,
             maxWidth: fastMode ? 540 : 720,
+            grid: true,
           );
         }
         if (frame['ok'] != true) {
@@ -198,23 +200,29 @@ class OpenAiAgent {
       final srcW = (frame['sourceWidth'] as num?)?.toInt() ?? 720;
       final srcH = (frame['sourceHeight'] as num?)?.toInt() ?? 1280;
 
-      // Skip slow uiautomator dump in fast mode or on virtual displays
+      // Always fetch the accessibility tree on display 0 for exact [cx, cy] grounding
       String uiSummary = '';
-      if (!fastMode && targetDisplayId == 0) {
-        final ui = await bridge.dumpUi(0);
-        final nodes = ui['nodes'] as List<dynamic>? ?? const [];
-        if (nodes.isNotEmpty) {
-          uiSummary = nodes
-              .take(40)
-              .map((n) {
-                final m = n as Map<dynamic, dynamic>;
-                final label = (m['text'] as String? ?? '').isNotEmpty
-                    ? m['text']
-                    : (m['desc'] as String? ?? '');
-                return '$label@(${m['cx']},${m['cy']})';
-              })
-              .join('; ');
-        }
+      if (captureDisplayId == 0) {
+        try {
+          final ui = await bridge.dumpUi(0).timeout(const Duration(seconds: 3));
+          final nodes = ui['nodes'] as List<dynamic>? ?? const [];
+          if (nodes.isNotEmpty) {
+            uiSummary = nodes
+                .take(45)
+                .map((n) {
+                  final m = n as Map<dynamic, dynamic>;
+                  final label = (m['text'] as String? ?? '').isNotEmpty
+                      ? m['text']
+                      : (m['desc'] as String? ?? '');
+                  final flags = [
+                    if (m['clickable'] == true) 'click',
+                    if (m['editable'] == true) 'edit',
+                  ].join(',');
+                  return '$label[${m['cx']},${m['cy']}${flags.isNotEmpty ? '|$flags' : ''}]';
+                })
+                .join('; ');
+          }
+        } catch (_) {}
       }
 
       final steerNotes = List<String>.from(_steerQueue);
@@ -589,13 +597,18 @@ class OpenAiAgent {
       ..writeln(
           'You are Luna, a fast Android phone automation agent. Use tool calls (or valid JSON) to act.')
       ..writeln('Screen size: ${screenW}x$screenH pixels.')
-      ..writeln('Workflow (Todo-list architecture):')
+      ..writeln('Coordinate grounding (CRITICAL):')
       ..writeln(
-          '1. ALWAYS start by calling update_todo first to break the user goal into concise, concrete steps (you may batch update_todo with your first UI action in the same turn for speed).')
+          '- The screenshot has a cyan pixel coordinate grid drawn directly on it (top edge = X pixels, left edge = Y pixels, in exact ${screenW}x$screenH coordinates).')
       ..writeln(
-          '2. Update your todo list dynamically via update_todo whenever a step finishes, a new popup/requirement appears, or the plan needs to change (add, edit, reorder, or skip items freely).')
+          '- Whenever UI nodes (accessibility tree) are provided below, prefer their exact center [cx, cy] coordinates; otherwise read exact (x, y) from the cyan coordinate grid lines on the image.')
+      ..writeln('Workflow (Strict, minimal steps):')
       ..writeln(
-          '3. You may return multiple parallel tool calls or {"actions":[...]} to batch fast micro-actions (e.g. click + type + key enter) in one turn.')
+          '1. Start by calling update_todo to plan concise steps (you may pair update_todo with your first action).')
+      ..writeln(
+          '2. Take ONE verified UI action per turn so you see the updated screen before clicking again. Only batch click+type when tapping a visible text field and typing into it.')
+      ..writeln(
+          '3. STOP IMMEDIATELY and call done as soon as the user goal is achieved. Never perform extra unsolicited actions or keep clicking after the goal is complete.')
       ..writeln('Actions:')
       ..writeln('- {"action":"update_todo","items":[{"id":"1","task":"...","status":"in_progress|pending|done|skipped"}]}')
       ..writeln('- {"action":"open_app","package":"com.example.app"}')

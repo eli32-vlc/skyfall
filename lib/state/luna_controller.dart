@@ -13,7 +13,7 @@ class LunaController extends ChangeNotifier {
 
   DaemonStatus status = const DaemonStatus();
   ApiConfig apiConfig = const ApiConfig();
-  String preferredMode = 'root';
+  String preferredMode = 'shizuku';
   bool useBackground = true;
   bool fastMode = true;
   bool allowAllApps = true;

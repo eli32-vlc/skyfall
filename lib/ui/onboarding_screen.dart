@@ -66,12 +66,32 @@ class PermissionsOnboardingScreen extends StatelessWidget {
                           onAction: () => c.requestNotificationPermission(),
                         ),
                         const Divider(indent: 56),
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+                          child: SizedBox(
+                            width: double.infinity,
+                            child: SegmentedButton<String>(
+                              segments: const [
+                                ButtonSegment(value: 'shizuku', label: Text('Shizuku')),
+                                ButtonSegment(value: 'root', label: Text('Root')),
+                              ],
+                              selected: {c.preferredMode},
+                              onSelectionChanged: (s) {
+                                c.preferredMode = s.first;
+                                c.storage.savePreferredMode(s.first);
+                                c.refreshStatus();
+                              },
+                            ),
+                          ),
+                        ),
                         _PermRow(
                           icon: LucideIcons.terminal,
                           title: 'Engine access',
                           subtitle: st.connected
                               ? '${st.activeMode == 'shizuku' ? 'Shizuku' : 'Root'} connected'
-                              : 'Shizuku or Root for background automation',
+                              : c.preferredMode == 'shizuku'
+                                  ? 'Connect via Shizuku (no root required)'
+                                  : 'Connect via Root (su)',
                           granted: st.connected,
                           actionLabel: 'Connect',
                           onAction: () => c.preferredMode == 'shizuku'

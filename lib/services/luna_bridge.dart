@@ -95,11 +95,13 @@ class LunaBridge {
     int displayId, {
     int quality = 70,
     int maxWidth = 720,
+    bool grid = false,
   }) =>
       daemonCall('capture_frame', {
         'displayId': displayId,
         'quality': quality,
         'maxWidth': maxWidth,
+        'grid': grid,
       });
 
   Future<Map<dynamic, dynamic>> dumpUi(int displayId) =>

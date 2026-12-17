@@ -50,7 +50,7 @@ class LunaStorage {
 
   Future<String> loadPreferredMode() async {
     final prefs = await SharedPreferences.getInstance();
-    return prefs.getString(_kPreferredMode) ?? 'root';
+    return prefs.getString(_kPreferredMode) ?? 'shizuku';
   }
 
   Future<void> savePreferredMode(String mode) async {

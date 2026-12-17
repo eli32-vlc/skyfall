@@ -151,7 +151,8 @@ class LunaDaemonCore(
                 val displayId = params.optInt("displayId", if (virtualDisplayId > 0) virtualDisplayId else 0)
                 val quality = params.optInt("quality", 75)
                 val maxWidth = params.optInt("maxWidth", 720)
-                captureFrame(displayId, quality, maxWidth)
+                val grid = params.optBoolean("grid", false)
+                captureFrame(displayId, quality, maxWidth, grid)
             }
 
             "dump_ui" -> {
@@ -567,13 +568,13 @@ class LunaDaemonCore(
             .put("stderr", res.stderr.trim())
     }
 
-    private fun captureFrame(displayId: Int, quality: Int, maxWidth: Int): JSONObject {
+    private fun captureFrame(displayId: Int, quality: Int, maxWidth: Int, withGrid: Boolean = false): JSONObject {
         if (displayId > 0 && displayId == virtualDisplayId) {
             var bmpCopy: Bitmap? = null
             // Wait briefly for ImageReader to produce the first frame on a newly opened background app
             for (attempt in 0 until 6) {
                 bmpCopy = synchronized(frameLock) {
-                    latestBitmap?.copy(Bitmap.Config.ARGB_8888, false)
+                    latestBitmap?.copy(Bitmap.Config.ARGB_8888, true)
                 }
                 if (bmpCopy != null) break
                 if (attempt < 5) {
@@ -585,6 +586,9 @@ class LunaDaemonCore(
                 }
             }
             if (bmpCopy != null) {
+                if (withGrid) {
+                    drawCoordinateGrid(bmpCopy, virtualWidth, virtualHeight)
+                }
                 val encoded = encodeBitmap(bmpCopy, quality, maxWidth)
                 bmpCopy.recycle()
                 return JSONObject()
@@ -604,10 +608,18 @@ class LunaDaemonCore(
         if (pngBytes.isEmpty()) {
             return JSONObject().put("ok", false).put("error", "screencap returned empty output for display $displayId")
         }
-        val raw = BitmapFactory.decodeByteArray(pngBytes, 0, pngBytes.size)
+        val decoded = BitmapFactory.decodeByteArray(pngBytes, 0, pngBytes.size)
             ?: return JSONObject().put("ok", false).put("error", "failed to decode screencap png")
+        val raw = if (withGrid && !decoded.isMutable) {
+            decoded.copy(Bitmap.Config.ARGB_8888, true).also { decoded.recycle() }
+        } else {
+            decoded
+        }
         val srcW = raw.width
         val srcH = raw.height
+        if (withGrid) {
+            drawCoordinateGrid(raw, srcW, srcH)
+        }
         val encoded = encodeBitmap(raw, quality, maxWidth)
         raw.recycle()
         return JSONObject()
@@ -618,6 +630,89 @@ class LunaDaemonCore(
             .put("sourceWidth", srcW)
             .put("sourceHeight", srcH)
             .put("jpegBase64", encoded.base64)
+    }
+
+    private fun drawCoordinateGrid(bmp: Bitmap, logicalW: Int, logicalH: Int) {
+        try {
+            val canvas = android.graphics.Canvas(bmp)
+            val w = bmp.width.toFloat()
+            val h = bmp.height.toFloat()
+            val step = if (logicalW >= 1000) 200 else 100
+            val linePaint = android.graphics.Paint().apply {
+                color = android.graphics.Color.argb(105, 0, 229, 255)
+                strokeWidth = (w / 420f).coerceAtLeast(1.2f)
+            }
+            val bgPaint = android.graphics.Paint().apply {
+                color = android.graphics.Color.argb(185, 0, 0, 0)
+            }
+            val fgPaint = android.graphics.Paint().apply {
+                color = android.graphics.Color.rgb(0, 255, 224)
+            }
+            val pxScale = (w / 240f).coerceIn(2f, 4f)
+
+            var x = step
+            while (x < logicalW) {
+                val px = (x.toFloat() / logicalW) * w
+                canvas.drawLine(px, 0f, px, h, linePaint)
+                drawBitmapDigits(canvas, x.toString(), px, 4f, pxScale, bgPaint, fgPaint, centerX = true)
+                x += step
+            }
+
+            var y = step
+            while (y < logicalH) {
+                val py = (y.toFloat() / logicalH) * h
+                canvas.drawLine(0f, py, w, py, linePaint)
+                drawBitmapDigits(canvas, y.toString(), 4f, py - (2.5f * pxScale), pxScale, bgPaint, fgPaint, centerX = false)
+                y += step
+            }
+        } catch (_: Throwable) {
+        }
+    }
+
+    private fun drawBitmapDigits(
+        canvas: android.graphics.Canvas,
+        text: String,
+        x: Float,
+        y: Float,
+        s: Float,
+        bgPaint: android.graphics.Paint,
+        fgPaint: android.graphics.Paint,
+        centerX: Boolean,
+    ) {
+        // 3x5 pixel font for digits 0-9 (zero Typeface dependency in headless app_process)
+        val glyphs = arrayOf(
+            intArrayOf(7, 5, 5, 5, 7), // 0
+            intArrayOf(2, 6, 2, 2, 7), // 1
+            intArrayOf(7, 1, 7, 4, 7), // 2
+            intArrayOf(7, 1, 7, 1, 7), // 3
+            intArrayOf(5, 5, 7, 1, 1), // 4
+            intArrayOf(7, 4, 7, 1, 7), // 5
+            intArrayOf(7, 4, 7, 5, 7), // 6
+            intArrayOf(7, 1, 1, 1, 1), // 7
+            intArrayOf(7, 5, 7, 5, 7), // 8
+            intArrayOf(7, 5, 7, 1, 7), // 9
+        )
+        val totalW = text.length * 4f * s - s
+        val totalH = 5f * s
+        val startX = if (centerX) x - totalW / 2f else x
+        val pad = s
+        canvas.drawRect(startX - pad, y - pad, startX + totalW + pad, y + totalH + pad, bgPaint)
+        var cx = startX
+        for (ch in text) {
+            val idx = ch - '0'
+            if (idx in 0..9) {
+                val rows = glyphs[idx]
+                for (r in 0 until 5) {
+                    val bits = rows[r]
+                    for (c in 0 until 3) {
+                        if ((bits and (1 shl (2 - c))) != 0) {
+                            canvas.drawRect(cx + c * s, y + r * s, cx + (c + 1) * s, y + (r + 1) * s, fgPaint)
+                        }
+                    }
+                }
+            }
+            cx += 4f * s
+        }
     }
 
     private data class EncodedFrame(val base64: String, val width: Int, val height: Int)
@@ -794,7 +889,7 @@ class LunaDaemonCore(
             0,
             1.0f,
             1.0f,
-            touchDeviceId(),
+            if (displayId > 0) 0 else touchDeviceId(),
             0,
             InputDevice.SOURCE_TOUCHSCREEN,
             0,
@@ -806,8 +901,8 @@ class LunaDaemonCore(
     private fun jitter(maxPx: Float): Float = (rng.nextFloat() * 2f - 1f) * maxPx
 
     private fun injectTap(displayId: Int, x: Float, y: Float): JSONObject {
-        val tx = (x + jitter(2.5f)).coerceAtLeast(1f)
-        val ty = (y + jitter(2.5f)).coerceAtLeast(1f)
+        val tx = (x + jitter(0.5f)).coerceAtLeast(1f)
+        val ty = (y + jitter(0.5f)).coerceAtLeast(1f)
         val basePressure = 0.48f + rng.nextFloat() * 0.24f
         val now = SystemClock.uptimeMillis()
 
@@ -815,11 +910,11 @@ class LunaDaemonCore(
         val okDown = injectInputEvent(down)
         down.recycle()
 
-        val dwell = 44L + rng.nextInt(46)
+        val dwell = 40L + rng.nextInt(32)
         SystemClock.sleep(dwell / 2)
 
-        val mx = (tx + jitter(1.4f)).coerceAtLeast(1f)
-        val my = (ty + jitter(1.4f)).coerceAtLeast(1f)
+        val mx = (tx + jitter(0.3f)).coerceAtLeast(1f)
+        val my = (ty + jitter(0.3f)).coerceAtLeast(1f)
         val move = obtainFingerEvent(now, SystemClock.uptimeMillis(), MotionEvent.ACTION_MOVE, mx, my, basePressure, displayId)
         injectInputEvent(move)
         move.recycle()
@@ -975,6 +1070,42 @@ class LunaDaemonCore(
     private fun injectText(displayId: Int, text: String): JSONObject {
         val isAsciiSimple = text.all { it.code in 32..126 }
         if (isAsciiSimple) {
+            // Native KeyCharacterMap injection works directly on virtual displays without needing IME focus
+            try {
+                val kcm = KeyCharacterMap.load(KeyCharacterMap.VIRTUAL_KEYBOARD)
+                val events = kcm.getEvents(text.toCharArray())
+                if (events != null && events.isNotEmpty()) {
+                    var allOk = true
+                    for (ev in events) {
+                        val now = SystemClock.uptimeMillis()
+                        val stamped = KeyEvent(
+                            now,
+                            now,
+                            ev.action,
+                            ev.keyCode,
+                            ev.repeatCount,
+                            ev.metaState,
+                            KeyCharacterMap.VIRTUAL_KEYBOARD,
+                            0,
+                            0,
+                            InputDevice.SOURCE_KEYBOARD,
+                        )
+                        setEventDisplayId(stamped, displayId)
+                        if (!injectInputEvent(stamped)) {
+                            allOk = false
+                            break
+                        }
+                        if (ev.action == KeyEvent.ACTION_UP) {
+                            SystemClock.sleep(10)
+                        }
+                    }
+                    if (allOk) {
+                        return JSONObject().put("ok", true)
+                    }
+                }
+            } catch (_: Throwable) {
+            }
+
             val escaped = text
                 .replace("\\", "\\\\")
                 .replace("\"", "\\\"")
@@ -993,7 +1124,7 @@ class LunaDaemonCore(
             return JSONObject().put("ok", res.exitCode == 0).put("stderr", res.stderr.trim())
         }
 
-        // Unicode / CJK: set clipboard then send KEYCODE_PASTE (279)
+        // Unicode / CJK: set clipboard then paste
         val b64 = Base64.encodeToString(text.toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
         runShell("echo '$b64' | base64 -d | cmd clipboard set-text 2>/dev/null || true")
         return injectKey(displayId, KeyEvent.KEYCODE_PASTE)
