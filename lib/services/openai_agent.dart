@@ -145,6 +145,44 @@ class OpenAiAgent {
     _delay = null;
   }
 
+  Future<void> _waitForLayout(
+    int display, {
+    String? package,
+    String? beforeTap,
+  }) async {
+    // Android can report focus before the new window has drawn.
+    final clock = Stopwatch()..start();
+    final launching = package != null;
+    final budget = Duration(milliseconds: launching ? 2000 : 1300);
+    String? previous;
+    await _wait(launching ? 300 : 150);
+    while (!_stopped && !_interruptCurrentRequest && clock.elapsed < budget) {
+      try {
+        final ui = await bridge.dumpUi(display).timeout(budget - clock.elapsed);
+        if (ui['displayId'] == display && ui['nodes'] is List) {
+          final current = ScreenTargets.layoutOf(ui['nodes'], package: package);
+          final age = ui['frameAgeMs'];
+          final settled =
+              age == null ||
+              (age is int && age >= 100 && age <= clock.elapsedMilliseconds);
+          if (current != null &&
+              current != beforeTap &&
+              current == previous &&
+              settled) {
+            return;
+          }
+          previous = current;
+        } else {
+          previous = null;
+        }
+      } on Exception {
+        // Screenshot-only apps still get a normal observation.
+        return;
+      }
+      await _wait(150);
+    }
+  }
+
   Future<String> testConnection(ApiConfig config) async {
     if (!config.isConfigured) {
       return 'Missing Base URL, API Key, or Model';
@@ -650,7 +688,9 @@ class OpenAiAgent {
               targetDisplayId = launch['displayId'];
               emit(run.copyWith(displayId: targetDisplayId));
             }
-            await _wait(fastMode ? 450 : 800);
+            if (launch['ok'] == true) {
+              await _waitForLayout(targetDisplayId, package: pkg);
+            }
             break;
 
           case 'click':
@@ -676,9 +716,11 @@ class OpenAiAgent {
             if (tap['ok'] != true) {
               history.add('Tap failed. Recheck the display.');
             }
-            await Future<void>.delayed(
-              Duration(milliseconds: fastMode ? 180 : 350),
-            );
+            if (tap['ok'] == true && screen.layout != null) {
+              await _waitForLayout(captureDisplayId, beforeTap: screen.layout);
+            } else {
+              await _wait(fastMode ? 180 : 350);
+            }
             break;
 
           case 'long_press':

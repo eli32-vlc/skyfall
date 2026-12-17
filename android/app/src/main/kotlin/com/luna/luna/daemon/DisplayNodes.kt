@@ -24,7 +24,7 @@ internal object DisplayNodes {
 
     private fun applicationWindow(automation: UiAutomation, displayId: Int): AppWindow? {
         // Window tracking starts asynchronously after FLAG_RETRIEVE_INTERACTIVE_WINDOWS.
-        val deadline = SystemClock.uptimeMillis() + 600
+        val started = SystemClock.uptimeMillis()
         while (true) {
             val windows = if (Build.VERSION.SDK_INT >= 30) {
                 automation.windowsOnAllDisplays[displayId].orEmpty()
@@ -34,7 +34,9 @@ internal object DisplayNodes {
             // A non-focusable suggestions popup can sit above the active search field.
             val app = windows.filter { it.type == AccessibilityWindowInfo.TYPE_APPLICATION }
                 .maxWithOrNull(compareBy({ it.isFocused }, { it.layer }))
-            app?.root?.let { root ->
+            val elapsed = SystemClock.uptimeMillis() - started
+            // A popup may be registered first. Allow its focused parent to appear.
+            app?.takeIf { it.isFocused || elapsed >= 180 }?.root?.let { root ->
                 val covered = Region()
                 for (other in windows) {
                     if (other.layer <= app.layer) continue
@@ -46,7 +48,7 @@ internal object DisplayNodes {
                 }
                 return AppWindow(app, root, covered)
             }
-            if (SystemClock.uptimeMillis() >= deadline) return null
+            if (elapsed >= 600) return null
             SystemClock.sleep(35)
         }
     }
@@ -110,8 +112,10 @@ internal object DisplayNodes {
             automation.serviceInfo = info
             val (window, root, covered) = applicationWindow(automation, displayId) ?: return null
             val visible = Rect().also { window.getBoundsInScreen(it) }
-            // Android reassigns window IDs on reconnect, even for the same activity.
-            val windowKey = listOf(root.packageName, window.title, visible.flattenToString()).joinToString("|")
+            // Window IDs change and titles can be temporarily null on reconnect.
+            val windowKey = listOf(
+                root.packageName, root.className, root.viewIdResourceName, visible.flattenToString(),
+            ).joinToString("|")
             val nodes = JSONArray()
             val focused = mutableListOf<FocusedField>()
             var remaining = 450
@@ -131,6 +135,7 @@ internal object DisplayNodes {
                         }
                         nodes.put(JSONObject()
                             .put("text", label ?: "Text field")
+                            .put("package", root.packageName?.toString())
                             .put("clickable", clickable)
                             .put("editable", editable)
                             .put("focused", key != null)

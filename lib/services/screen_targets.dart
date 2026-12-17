@@ -9,6 +9,29 @@ class ScreenTargets {
   final List<Map<String, dynamic>> controls = [];
   final List<String> _lines = [];
   final _focusedFields = <int, String>{};
+  String? layout;
+
+  static String? layoutOf(List nodes, {String? package}) {
+    final controls = [
+      for (final node in nodes.whereType<Map>())
+        if ((package == null || node['package'] == package) &&
+            node['password'] != true &&
+            (node['clickable'] == true || node['editable'] == true))
+          [
+            node['window'],
+            node['viewId'],
+            node['text'],
+            node['focused'],
+            node['cx'],
+            node['cy'],
+            node['left'],
+            node['top'],
+            node['right'],
+            node['bottom'],
+          ],
+    ];
+    return controls.isEmpty ? null : jsonEncode(controls);
+  }
 
   ScreenTargets(this.display, Map frame)
     : _hasImage =
@@ -34,6 +57,7 @@ class ScreenTargets {
           .timeout(const Duration(seconds: 3));
       if (ui['displayId'] != null && ui['displayId'] != display) return;
       final nodes = ui['nodes'] as List? ?? const [];
+      layout = layoutOf(nodes);
       for (final node in nodes.whereType<Map>().take(100)) {
         final x = node['cx'], y = node['cy'];
         if (x is! int ||

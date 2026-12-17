@@ -10,6 +10,8 @@ import 'package:luna/services/openai_agent.dart';
 class _Screen extends LunaBridge {
   final taps = <int>[];
   final captures = <int>[];
+  final launchPositions = <int?>[];
+  String? launched;
   var swipes = 0;
   bool scrolling = false;
 
@@ -39,6 +41,7 @@ class _Screen extends LunaBridge {
     int maxWidth = 720,
     bool grid = false,
   }) async {
+    expect(launchPositions, isEmpty, reason: 'Captured during app launch');
     captures.add(displayId);
     return {
       'ok': true,
@@ -47,9 +50,28 @@ class _Screen extends LunaBridge {
   }
 
   @override
-  Future<Map> dumpUi(int displayId) async => {};
+  Future<Map> dumpUi(int displayId) async {
+    if (launched == null) return {};
+    final top = launchPositions.isEmpty ? 405 : launchPositions.removeAt(0);
+    return {
+      'displayId': displayId,
+      'nodes': [
+        if (top != null)
+          {
+            'package': launched,
+            'clickable': true,
+            'text': 'Search',
+            'cx': 286,
+            'cy': top + 10,
+            'top': top,
+          },
+      ],
+    };
+  }
+
   @override
   Future<Map> launchApp(String packageName, int displayId) async {
+    launched = packageName;
     await Future<void>.delayed(const Duration(milliseconds: 50));
     return {'ok': true};
   }
@@ -59,7 +81,7 @@ void main() {
   test('scheduled runs never use the foreground or manual chat', () async {
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     addTearDown(() => server.close(force: true));
-    final screen = _Screen();
+    final screen = _Screen()..launchPositions.addAll([null, 458, 405, 405]);
     final prompts = <String>[];
     const replies = [
       '{"action":"tap","x":2,"y":3}',

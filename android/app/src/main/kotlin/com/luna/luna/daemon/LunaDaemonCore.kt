@@ -51,6 +51,7 @@ class LunaDaemonCore(
 
     private val frameLock = Any()
     private var latestBitmap: Bitmap? = null
+    private var lastFrameAt = 0L
 
     fun start() {
         if (!running.compareAndSet(false, true)) return
@@ -354,6 +355,7 @@ class LunaDaemonCore(
                 synchronized(frameLock) {
                     latestBitmap?.recycle()
                     latestBitmap = cropped
+                    lastFrameAt = SystemClock.uptimeMillis()
                 }
             } catch (_: Exception) {
             } finally {
@@ -490,6 +492,7 @@ class LunaDaemonCore(
         synchronized(frameLock) {
             latestBitmap?.recycle()
             latestBitmap = null
+            lastFrameAt = 0L
         }
     }
 
@@ -731,8 +734,14 @@ class LunaDaemonCore(
         }
         bypassHiddenApis()
         return try {
-            JSONObject().put("displayId", displayId).put("ok", true)
+            val result = JSONObject().put("displayId", displayId).put("ok", true)
                 .put("nodes", DisplayNodes.read(displayId))
+            if (displayId > 0) {
+                synchronized(frameLock) {
+                    result.put("frameAgeMs", if (latestBitmap == null) -1L else SystemClock.uptimeMillis() - lastFrameAt)
+                }
+            }
+            result
         } catch (e: Exception) {
             JSONObject().put("ok", false).put("error", (e.cause ?: e).javaClass.simpleName)
         }

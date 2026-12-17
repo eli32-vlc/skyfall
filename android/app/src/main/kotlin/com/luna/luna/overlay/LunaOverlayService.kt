@@ -44,6 +44,7 @@ import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewOutlineProvider
+import android.view.WindowInsets
 import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
@@ -974,26 +975,30 @@ class LunaOverlayService : Service() {
             setPadding(dp(4), 0, dp(8), 0)
             background = null
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f)
-            var keyboardRequested = false
-            fun showWhenFocused() {
-                if (!keyboardRequested || !hasWindowFocus()) return
-                keyboardRequested = false
-                post {
-                    if (expanded && isFocused && hasWindowFocus()) {
-                        context.getSystemService(InputMethodManager::class.java)
-                            .showSoftInput(this, InputMethodManager.SHOW_IMPLICIT)
+            val imm = context.getSystemService(InputMethodManager::class.java)
+            var attempts = 0
+            val showKeyboard = object : Runnable {
+                override fun run() {
+                    if (!expanded || !isAttachedToWindow || !isFocused) return
+                    // The shade can still own the input connection after focus moves.
+                    if (hasWindowFocus() && imm.isActive(this@apply)) {
+                        if (Build.VERSION.SDK_INT >= 30) {
+                            windowInsetsController?.show(WindowInsets.Type.ime())
+                        } else {
+                            imm.showSoftInput(this@apply, InputMethodManager.SHOW_IMPLICIT)
+                        }
+                    } else if (++attempts < 12) {
+                        postDelayed(this, 50)
                     }
                 }
-            }
-            viewTreeObserver.addOnWindowFocusChangeListener { focused ->
-                if (focused) showWhenFocused()
             }
             setOnTouchListener { v, event ->
                 if (event.actionMasked == MotionEvent.ACTION_DOWN) {
                     setWindowFocusable(true)
                     v.requestFocus()
-                    keyboardRequested = true
-                    showWhenFocused()
+                    removeCallbacks(showKeyboard)
+                    attempts = 0
+                    post(showKeyboard)
                 }
                 false
             }
@@ -1190,11 +1195,12 @@ class LunaOverlayService : Service() {
     private fun safeUpdateLayout() {
         val lp = params ?: return
         val rv = rootView ?: return
-        if (!rv.isAttachedToWindow) return
-        try {
-            windowManager.updateViewLayout(rv, lp)
-        } catch (_: Throwable) {
+        // A cold tile launch can expand the card before its first traversal.
+        if (!rv.isAttachedToWindow) {
+            rv.post { if (rv.isAttachedToWindow) safeUpdateLayout() }
+            return
         }
+        windowManager.updateViewLayout(rv, lp)
     }
 
     private fun hideKeyboard() {
@@ -1218,7 +1224,7 @@ class LunaOverlayService : Service() {
         } else {
             lp.flags or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
         }
-        if (newFlags != lp.flags) {
+        if (newFlags != lp.flags || (focusable && rootView?.hasWindowFocus() == false)) {
             lp.flags = newFlags
             safeUpdateLayout()
         }
