@@ -1,0 +1,171 @@
+class ApiConfig {
+  final String baseUrl;
+  final String apiKey;
+  final String model;
+  final String visionModel;
+  final String systemPrompt;
+
+  const ApiConfig({
+    this.baseUrl = 'https://api.openai.com/v1',
+    this.apiKey = '',
+    this.model = 'gpt-4o',
+    this.visionModel = '',
+    this.systemPrompt = '',
+  });
+
+  String get effectiveVisionModel =>
+      visionModel.trim().isNotEmpty ? visionModel.trim() : model.trim();
+
+  bool get isConfigured =>
+      baseUrl.trim().isNotEmpty &&
+      apiKey.trim().isNotEmpty &&
+      effectiveVisionModel.isNotEmpty;
+
+  ApiConfig copyWith({
+    String? baseUrl,
+    String? apiKey,
+    String? model,
+    String? visionModel,
+    String? systemPrompt,
+  }) {
+    return ApiConfig(
+      baseUrl: baseUrl ?? this.baseUrl,
+      apiKey: apiKey ?? this.apiKey,
+      model: model ?? this.model,
+      visionModel: visionModel ?? this.visionModel,
+      systemPrompt: systemPrompt ?? this.systemPrompt,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'baseUrl': baseUrl,
+        'apiKey': apiKey,
+        'model': model,
+        'visionModel': visionModel,
+        'systemPrompt': systemPrompt,
+      };
+
+  factory ApiConfig.fromJson(Map<String, dynamic> json) => ApiConfig(
+        baseUrl: json['baseUrl'] as String? ?? 'https://api.openai.com/v1',
+        apiKey: json['apiKey'] as String? ?? '',
+        model: json['model'] as String? ?? 'gpt-4o',
+        visionModel: json['visionModel'] as String? ?? '',
+        systemPrompt: json['systemPrompt'] as String? ?? '',
+      );
+}
+
+class DaemonStatus {
+  final String activeMode; // root | shizuku | none
+  final bool connected;
+  final int uid;
+  final int virtualDisplayId;
+  final int virtualWidth;
+  final int virtualHeight;
+  final bool rootAvailable;
+  final bool shizukuRunning;
+  final bool shizukuPermission;
+  final bool overlayPermission;
+  final bool overlayRunning;
+  final bool isDefaultAssistant;
+  final bool powerButtonTrigger;
+
+  const DaemonStatus({
+    this.activeMode = 'none',
+    this.connected = false,
+    this.uid = -1,
+    this.virtualDisplayId = -1,
+    this.virtualWidth = 0,
+    this.virtualHeight = 0,
+    this.rootAvailable = false,
+    this.shizukuRunning = false,
+    this.shizukuPermission = false,
+    this.overlayPermission = false,
+    this.overlayRunning = false,
+    this.isDefaultAssistant = false,
+    this.powerButtonTrigger = false,
+  });
+
+  factory DaemonStatus.fromMap(Map<dynamic, dynamic> map) => DaemonStatus(
+        activeMode: map['activeMode'] as String? ?? 'none',
+        connected: map['connected'] as bool? ?? false,
+        uid: (map['uid'] as num?)?.toInt() ?? -1,
+        virtualDisplayId: (map['virtualDisplayId'] as num?)?.toInt() ?? -1,
+        virtualWidth: (map['virtualWidth'] as num?)?.toInt() ?? 0,
+        virtualHeight: (map['virtualHeight'] as num?)?.toInt() ?? 0,
+        rootAvailable: map['rootAvailable'] as bool? ?? false,
+        shizukuRunning: map['shizukuRunning'] as bool? ?? false,
+        shizukuPermission: map['shizukuPermission'] as bool? ?? false,
+        overlayPermission: map['overlayPermission'] as bool? ?? false,
+        overlayRunning: map['overlayRunning'] as bool? ?? false,
+        isDefaultAssistant: map['isDefaultAssistant'] as bool? ?? false,
+        powerButtonTrigger: map['powerButtonTrigger'] as bool? ?? false,
+      );
+}
+
+class AgentStep {
+  final int index;
+  final String action;
+  final String detail;
+  final DateTime timestamp;
+  final bool ok;
+
+  const AgentStep({
+    required this.index,
+    required this.action,
+    required this.detail,
+    required this.timestamp,
+    this.ok = true,
+  });
+}
+
+class TaskRun {
+  final String id;
+  final String goal;
+  final String status; // running | paused | confirm | done | stopped | error
+  final int displayId;
+  final String currentApp;
+  final String confirmPrompt;
+  final String result;
+  final List<AgentStep> steps;
+  final DateTime startedAt;
+
+  const TaskRun({
+    required this.id,
+    required this.goal,
+    required this.status,
+    required this.displayId,
+    this.currentApp = '',
+    this.confirmPrompt = '',
+    this.result = '',
+    this.steps = const [],
+    required this.startedAt,
+  });
+
+  TaskRun copyWith({
+    String? status,
+    int? displayId,
+    String? currentApp,
+    String? confirmPrompt,
+    String? result,
+    List<AgentStep>? steps,
+  }) {
+    return TaskRun(
+      id: id,
+      goal: goal,
+      status: status ?? this.status,
+      displayId: displayId ?? this.displayId,
+      currentApp: currentApp ?? this.currentApp,
+      confirmPrompt: confirmPrompt ?? this.confirmPrompt,
+      result: result ?? this.result,
+      steps: steps ?? this.steps,
+      startedAt: startedAt,
+    );
+  }
+}
+
+class AppEntry {
+  final String packageName;
+  final String label;
+
+  const AppEntry({required this.packageName, required this.label});
+}

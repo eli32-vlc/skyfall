@@ -1,0 +1,78 @@
+import 'dart:convert';
+import 'package:shared_preferences/shared_preferences.dart';
+import '../models/luna_models.dart';
+
+class LunaStorage {
+  static const _kApiConfig = 'luna_api_config';
+  static const _kPreferredMode = 'luna_preferred_mode';
+  static const _kUseBackground = 'luna_use_background';
+  static const _kAllowAllApps = 'luna_allow_all_apps';
+  static const _kAllowedApps = 'luna_allowed_apps';
+  static const _kMemories = 'luna_memories';
+
+  Future<ApiConfig> loadApiConfig() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_kApiConfig);
+    if (raw == null || raw.isEmpty) return const ApiConfig();
+    try {
+      return ApiConfig.fromJson(jsonDecode(raw) as Map<String, dynamic>);
+    } catch (_) {
+      return const ApiConfig();
+    }
+  }
+
+  Future<void> saveApiConfig(ApiConfig cfg) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_kApiConfig, jsonEncode(cfg.toJson()));
+  }
+
+  Future<String> loadPreferredMode() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getString(_kPreferredMode) ?? 'root';
+  }
+
+  Future<void> savePreferredMode(String mode) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_kPreferredMode, mode);
+  }
+
+  Future<bool> loadUseBackground() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getBool(_kUseBackground) ?? true;
+  }
+
+  Future<void> saveUseBackground(bool value) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_kUseBackground, value);
+  }
+
+  Future<bool> loadAllowAllApps() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getBool(_kAllowAllApps) ?? true;
+  }
+
+  Future<void> saveAllowAllApps(bool value) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_kAllowAllApps, value);
+  }
+
+  Future<Set<String>> loadAllowedApps() async {
+    final prefs = await SharedPreferences.getInstance();
+    return (prefs.getStringList(_kAllowedApps) ?? const []).toSet();
+  }
+
+  Future<void> saveAllowedApps(Set<String> pkgs) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setStringList(_kAllowedApps, pkgs.toList());
+  }
+
+  Future<List<String>> loadMemories() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getStringList(_kMemories) ?? const [];
+  }
+
+  Future<void> saveMemories(List<String> items) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setStringList(_kMemories, items);
+  }
+}

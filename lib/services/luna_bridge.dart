@@ -1,0 +1,198 @@
+import 'package:flutter/services.dart';
+import '../models/luna_models.dart';
+
+class LunaBridge {
+  static const _channel = MethodChannel('com.luna.luna/bridge');
+  static const _events = EventChannel('com.luna.luna/events');
+
+  Stream<Map<dynamic, dynamic>> get events =>
+      _events.receiveBroadcastStream().map((e) => e as Map<dynamic, dynamic>);
+
+  Future<DaemonStatus> getStatus() async {
+    final res = await _channel.invokeMethod<Map<dynamic, dynamic>>('getStatus');
+    return DaemonStatus.fromMap(res ?? const {});
+  }
+
+  Future<Map<dynamic, dynamic>> startRoot() async {
+    final res = await _channel.invokeMethod<Map<dynamic, dynamic>>('startRoot');
+    return res ?? const {'ok': false, 'error': 'null response'};
+  }
+
+  Future<Map<dynamic, dynamic>> autoGrantRootPermissions() async {
+    final res = await _channel.invokeMethod<Map<dynamic, dynamic>>(
+      'autoGrantRootPermissions',
+    );
+    return res ?? const {'ok': false};
+  }
+
+  Future<Map<dynamic, dynamic>> requestShizukuPermission() async {
+    final res = await _channel.invokeMethod<Map<dynamic, dynamic>>(
+      'requestShizukuPermission',
+    );
+    return res ?? const {'ok': false};
+  }
+
+  Future<Map<dynamic, dynamic>> startShizuku() async {
+    final res =
+        await _channel.invokeMethod<Map<dynamic, dynamic>>('startShizuku');
+    return res ?? const {'ok': false, 'error': 'null response'};
+  }
+
+  Future<void> stopDaemon() async {
+    await _channel.invokeMethod('stopDaemon');
+  }
+
+  Future<Map<dynamic, dynamic>> daemonCall(
+    String method, [
+    Map<String, dynamic> params = const {},
+  ]) async {
+    final res = await _channel.invokeMethod<Map<dynamic, dynamic>>(
+      'daemonCall',
+      {'method': method, 'params': params},
+    );
+    return res ?? const {'ok': false, 'error': 'null response'};
+  }
+
+  Future<Map<dynamic, dynamic>> createVirtualDisplay({
+    int width = 720,
+    int height = 1280,
+    int dpi = 320,
+  }) =>
+      daemonCall('create_virtual_display', {
+        'width': width,
+        'height': height,
+        'dpi': dpi,
+      });
+
+  Future<Map<dynamic, dynamic>> destroyVirtualDisplay() =>
+      daemonCall('destroy_virtual_display');
+
+  Future<Map<dynamic, dynamic>> launchApp(String packageName, int displayId) =>
+      daemonCall('launch_app', {
+        'packageName': packageName,
+        'displayId': displayId,
+      });
+
+  Future<Map<dynamic, dynamic>> captureFrame(
+    int displayId, {
+    int quality = 70,
+    int maxWidth = 720,
+  }) =>
+      daemonCall('capture_frame', {
+        'displayId': displayId,
+        'quality': quality,
+        'maxWidth': maxWidth,
+      });
+
+  Future<Map<dynamic, dynamic>> dumpUi(int displayId) =>
+      daemonCall('dump_ui', {'displayId': displayId});
+
+  Future<Map<dynamic, dynamic>> tap(int displayId, double x, double y) =>
+      daemonCall('tap', {'displayId': displayId, 'x': x, 'y': y});
+
+  Future<Map<dynamic, dynamic>> longPress(
+    int displayId,
+    double x,
+    double y, {
+    int durationMs = 600,
+  }) =>
+      daemonCall('long_press', {
+        'displayId': displayId,
+        'x': x,
+        'y': y,
+        'durationMs': durationMs,
+      });
+
+  Future<Map<dynamic, dynamic>> swipe(
+    int displayId,
+    double x1,
+    double y1,
+    double x2,
+    double y2, {
+    int durationMs = 320,
+  }) =>
+      daemonCall('swipe', {
+        'displayId': displayId,
+        'x1': x1,
+        'y1': y1,
+        'x2': x2,
+        'y2': y2,
+        'durationMs': durationMs,
+      });
+
+  Future<Map<dynamic, dynamic>> key(int displayId, int keyCode) =>
+      daemonCall('key', {'displayId': displayId, 'keyCode': keyCode});
+
+  Future<Map<dynamic, dynamic>> text(int displayId, String text) =>
+      daemonCall('text', {'displayId': displayId, 'text': text});
+
+  Future<bool> requestOverlayPermission() async {
+    return await _channel.invokeMethod<bool>('requestOverlayPermission') ??
+        false;
+  }
+
+  Future<Map<dynamic, dynamic>> startOverlay() async {
+    final res =
+        await _channel.invokeMethod<Map<dynamic, dynamic>>('startOverlay');
+    return res ?? const {'ok': false};
+  }
+
+  Future<void> stopOverlay() async {
+    await _channel.invokeMethod('stopOverlay');
+  }
+
+  Future<Map<dynamic, dynamic>> setDefaultAssistant() async {
+    final res = await _channel
+        .invokeMethod<Map<dynamic, dynamic>>('setDefaultAssistant');
+    return res ?? const {'ok': false};
+  }
+
+  Future<Map<dynamic, dynamic>> setPowerButtonTrigger(bool enabled) async {
+    final res = await _channel.invokeMethod<Map<dynamic, dynamic>>(
+      'setPowerButtonTrigger',
+      {'enabled': enabled},
+    );
+    return res ?? const {'ok': false};
+  }
+
+  Future<void> openAssistantSettings() async {
+    await _channel.invokeMethod('openAssistantSettings');
+  }
+
+  Future<void> updateOverlay({
+    required String status,
+    required String title,
+    required String step,
+    String app = '',
+    int displayId = -1,
+    String confirmPrompt = '',
+  }) async {
+    await _channel.invokeMethod('updateOverlay', {
+      'status': status,
+      'title': title,
+      'step': step,
+      'app': app,
+      'displayId': displayId,
+      'confirmPrompt': confirmPrompt,
+    });
+  }
+
+  Future<void> setOverlayExpanded(bool expanded) async {
+    await _channel.invokeMethod('setOverlayExpanded', {'expanded': expanded});
+  }
+
+  Future<List<AppEntry>> listInstalledApps() async {
+    final list =
+        await _channel.invokeMethod<List<dynamic>>('listInstalledApps');
+    if (list == null) return const [];
+    return list
+        .map((e) => e as Map<dynamic, dynamic>)
+        .map(
+          (m) => AppEntry(
+            packageName: m['packageName'] as String? ?? '',
+            label: m['label'] as String? ?? '',
+          ),
+        )
+        .toList();
+  }
+}
