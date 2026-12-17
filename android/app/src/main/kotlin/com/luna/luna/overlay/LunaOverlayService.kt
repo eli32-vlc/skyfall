@@ -1105,7 +1105,7 @@ class LunaOverlayService : Service() {
             .replace(Regex("(?s)```.*?```"), " ")
             .replace(Regex("!?\\[([^]]+)]\\([^)]+\\)"), "$1")
             .replace(Regex("https?://\\S+"), "")
-            .replace(Regex("(?m)^\\s*(?:#+|>|[-+*]|\\d+[.)])\\s*"), "")
+            .replace(Regex("""(?m)^[ \t]*(?:#+[ \t]+|>[ \t]*|(?:[-+*]|\d+[.)])[ \t]+)"""), "")
             .replace(Regex("[*_`~|]"), "")
             .replace(Regex("\\s*\\n+"), ". ").trim()
         if (!spoken.any { it in 'a'..'z' || it in 'A'..'Z' }) {
