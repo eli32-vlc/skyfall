@@ -112,6 +112,7 @@ class LunaOverlayService : Service() {
                 putExtra("app", state["app"] as? String ?: "")
                 putExtra("displayId", (state["displayId"] as? Number)?.toInt() ?: -1)
                 putExtra("confirmPrompt", state["confirmPrompt"] as? String ?: "")
+                putExtra("result", state["result"] as? String ?: "")
             }
             context.startService(intent)
         }
@@ -355,6 +356,7 @@ class LunaOverlayService : Service() {
     private var currentApp = ""
     private var currentDisplayId = -1
     private var currentConfirmPrompt = ""
+    private var currentResult = ""
     private var lastSourceW = 720
     private var lastSourceH = 1280
 
@@ -368,6 +370,9 @@ class LunaOverlayService : Service() {
     private var statusBadgeContainer: LinearLayout? = null
     private var statusBadgeDot: View? = null
     private var statusSubtitle: TextView? = null
+    private var resultCardContainer: FrameLayout? = null
+    private var resultTextView: TextView? = null
+    private var resultCopyBtn: TextView? = null
     private var inlineCloseBtn: View? = null
 
     private var previewWrapper: FrameLayout? = null
@@ -452,6 +457,7 @@ class LunaOverlayService : Service() {
                 val incomingVd = intent.getIntExtra("displayId", currentDisplayId)
                 if (incomingVd > 0) currentDisplayId = incomingVd
                 currentConfirmPrompt = intent.getStringExtra("confirmPrompt") ?: ""
+                currentResult = intent.getStringExtra("result") ?: ""
                 if (currentStatus == "confirm" && !expanded) {
                     setBoxExpanded(true)
                 }
@@ -643,6 +649,75 @@ class LunaOverlayService : Service() {
         statusBadgeContainer = statusBadge
         statusBadgeDot = statusDot
         statusSubtitle = subtitle
+
+        // Dedicated scrollable Markdown response card (never cramped inside the status badge)
+        val resCard = FrameLayout(this).apply {
+            background = roundRect(Color.parseColor("#F8FAF9"), dp(14), Color.parseColor("#DDE5E2"), dp(1))
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ).apply {
+                bottomMargin = dp(10)
+            }
+            visibility = View.GONE
+        }
+        val resScroll = object : android.widget.ScrollView(this) {
+            override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+                val maxH = dp(260)
+                val constrained = View.MeasureSpec.makeMeasureSpec(maxH, View.MeasureSpec.AT_MOST)
+                super.onMeasure(widthMeasureSpec, constrained)
+            }
+        }.apply {
+            isVerticalScrollBarEnabled = true
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+            )
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+        }
+        val resTv = TextView(this).apply {
+            setTextColor(Color.parseColor("#111817"))
+            textSize = 14f
+            setLineSpacing(dp(4).toFloat(), 1f)
+            setTextIsSelectable(true)
+            setPadding(0, 0, dp(44), 0)
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+            )
+        }
+        resScroll.addView(resTv)
+        val copyBtn = TextView(this).apply {
+            text = "Copy"
+            setTextColor(Color.parseColor("#0F766E"))
+            textSize = 11.5f
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            setPadding(dp(9), dp(4), dp(9), dp(4))
+            background = roundRect(Color.parseColor("#E6F4F1"), dp(8))
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                Gravity.TOP or Gravity.END,
+            ).apply {
+                topMargin = dp(8)
+                marginEnd = dp(8)
+            }
+            setOnClickListener {
+                try {
+                    val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+                    cm?.setPrimaryClip(android.content.ClipData.newPlainText("Luna", currentResult))
+                    text = "Copied"
+                    postDelayed({ text = "Copy" }, 1400)
+                } catch (_: Throwable) {
+                }
+            }
+        }
+        resCard.addView(resScroll)
+        resCard.addView(copyBtn)
+        sheet.addView(resCard)
+        resultCardContainer = resCard
+        resultTextView = resTv
+        resultCopyBtn = copyBtn
 
         // Sleek centered 9:16 portrait live background screen inside the floating box
         val pvHolder = FrameLayout(this).apply {
@@ -1173,9 +1248,10 @@ class LunaOverlayService : Service() {
         val txt = edit.text.toString().trim()
         if (txt.isEmpty()) return
         edit.setText("")
+        currentResult = ""
         hideKeyboard()
         setWindowFocusable(false)
-        val evType = if (currentStatus == "idle") "new_task" else "steer"
+        val evType = if (currentStatus == "idle" || currentStatus == "done" || currentStatus == "stopped" || currentStatus == "error") "new_task" else "steer"
         emitEvent(mapOf("type" to evType, "text" to txt))
     }
 
@@ -1638,7 +1714,9 @@ class LunaOverlayService : Service() {
 
     private fun refreshUi() {
         val isActiveTask = currentStatus == "running" || currentStatus == "paused" || currentStatus == "confirm"
-        val showPreview = hasPreviewFrame && currentDisplayId > 0
+        val cleanResult = currentResult.trim()
+        val hasResult = cleanResult.isNotEmpty() && !isActiveTask
+        val showPreview = hasPreviewFrame && currentDisplayId > 0 && !hasResult
         val cleanStep = currentStep.trim()
         val showSubtitle = cleanStep.isNotEmpty() && !cleanStep.equals("Ready", ignoreCase = true)
 
@@ -1657,14 +1735,15 @@ class LunaOverlayService : Service() {
 
         previewWrapper?.visibility = if (showPreview) View.VISIBLE else View.GONE
 
-        val showHeader = isActiveTask || showSubtitle || showPreview
+        val showHeader = isActiveTask || showSubtitle || showPreview || hasResult
         headerRow?.visibility = if (showHeader) View.VISIBLE else View.GONE
         inlineCloseBtn?.visibility = if (showHeader) View.GONE else View.VISIBLE
-        headerTitle?.text = if (isActiveTask && currentTitle.isNotBlank()) currentTitle else "Luna"
+        headerTitle?.text = if ((isActiveTask || hasResult) && currentTitle.isNotBlank()) currentTitle else "Luna"
 
         statusBadgeContainer?.visibility = if (showSubtitle) View.VISIBLE else View.GONE
         if (showSubtitle) {
             val formattedStep = when {
+                currentStatus == "done" -> "Done"
                 cleanStep.equals("stopped", ignoreCase = true) -> "Stopped"
                 cleanStep.equals("done", ignoreCase = true) -> "Done"
                 cleanStep.equals("paused", ignoreCase = true) -> "Paused"
@@ -1685,6 +1764,11 @@ class LunaOverlayService : Service() {
             statusBadgeDot?.background = roundRect(Color.parseColor(dotHex), dp(99))
             statusSubtitle?.setTextColor(Color.parseColor(textHex))
             statusSubtitle?.text = formattedStep
+        }
+
+        resultCardContainer?.visibility = if (hasResult) View.VISIBLE else View.GONE
+        if (hasResult) {
+            resultTextView?.text = renderMarkdown(cleanResult)
         }
 
         activeActionsRow?.visibility = if (isActiveTask) View.VISIBLE else View.GONE
@@ -1770,6 +1854,152 @@ class LunaOverlayService : Service() {
                 } catch (_: Throwable) {
                 }
             }
+        }
+    }
+
+    private fun renderMarkdown(md: String): CharSequence {
+        val sb = android.text.SpannableStringBuilder()
+        val lines = md.replace("\r\n", "\n").replace("\\n", "\n").split("\n")
+        var inCodeBlock = false
+        for (idx in lines.indices) {
+            val raw = lines[idx]
+            val trimmed = raw.trim()
+            if (trimmed.startsWith("```")) {
+                inCodeBlock = !inCodeBlock
+                continue
+            }
+            if (sb.isNotEmpty()) sb.append("\n")
+            val lineStart = sb.length
+            if (inCodeBlock) {
+                sb.append(raw)
+                sb.setSpan(
+                    android.text.style.TypefaceSpan("monospace"),
+                    lineStart,
+                    sb.length,
+                    android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
+                )
+                sb.setSpan(
+                    android.text.style.BackgroundColorSpan(Color.parseColor("#E8EEEC")),
+                    lineStart,
+                    sb.length,
+                    android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
+                )
+                sb.setSpan(
+                    android.text.style.RelativeSizeSpan(0.92f),
+                    lineStart,
+                    sb.length,
+                    android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
+                )
+                continue
+            }
+            var content = raw
+            var headingScale = 1.0f
+            var isHeading = false
+            when {
+                trimmed.startsWith("### ") -> {
+                    content = trimmed.removePrefix("### ")
+                    headingScale = 1.06f
+                    isHeading = true
+                }
+                trimmed.startsWith("## ") -> {
+                    content = trimmed.removePrefix("## ")
+                    headingScale = 1.14f
+                    isHeading = true
+                }
+                trimmed.startsWith("# ") -> {
+                    content = trimmed.removePrefix("# ")
+                    headingScale = 1.24f
+                    isHeading = true
+                }
+                trimmed.startsWith("- ") || trimmed.startsWith("* ") -> {
+                    content = "• " + trimmed.substring(2)
+                }
+            }
+            appendInlineMarkdown(sb, content)
+            if (isHeading && sb.length > lineStart) {
+                sb.setSpan(
+                    android.text.style.StyleSpan(Typeface.BOLD),
+                    lineStart,
+                    sb.length,
+                    android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
+                )
+                sb.setSpan(
+                    android.text.style.RelativeSizeSpan(headingScale),
+                    lineStart,
+                    sb.length,
+                    android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
+                )
+            }
+        }
+        return sb
+    }
+
+    private fun appendInlineMarkdown(sb: android.text.SpannableStringBuilder, line: String) {
+        val tokenRegex = Regex("""(\*\*[^*]+\*\*|__[^_]+__|`[^`]+`|\[[^\]]+\]\([^)]+\)|\*[^*\s][^*]*\*)""")
+        var cursor = 0
+        for (m in tokenRegex.findAll(line)) {
+            if (m.range.first > cursor) {
+                sb.append(line.substring(cursor, m.range.first))
+            }
+            val tok = m.value
+            val start = sb.length
+            when {
+                (tok.startsWith("**") && tok.endsWith("**")) || (tok.startsWith("__") && tok.endsWith("__")) -> {
+                    sb.append(tok.substring(2, tok.length - 2))
+                    sb.setSpan(
+                        android.text.style.StyleSpan(Typeface.BOLD),
+                        start,
+                        sb.length,
+                        android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
+                    )
+                }
+                tok.startsWith("`") && tok.endsWith("`") -> {
+                    sb.append(tok.substring(1, tok.length - 1))
+                    sb.setSpan(
+                        android.text.style.TypefaceSpan("monospace"),
+                        start,
+                        sb.length,
+                        android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
+                    )
+                    sb.setSpan(
+                        android.text.style.BackgroundColorSpan(Color.parseColor("#E8EEEC")),
+                        start,
+                        sb.length,
+                        android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
+                    )
+                }
+                tok.startsWith("[") && tok.contains("](") -> {
+                    val split = tok.indexOf("](")
+                    val label = tok.substring(1, split)
+                    sb.append(label)
+                    sb.setSpan(
+                        android.text.style.ForegroundColorSpan(Color.parseColor("#0F766E")),
+                        start,
+                        sb.length,
+                        android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
+                    )
+                    sb.setSpan(
+                        android.text.style.UnderlineSpan(),
+                        start,
+                        sb.length,
+                        android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
+                    )
+                }
+                tok.startsWith("*") && tok.endsWith("*") -> {
+                    sb.append(tok.substring(1, tok.length - 1))
+                    sb.setSpan(
+                        android.text.style.StyleSpan(Typeface.ITALIC),
+                        start,
+                        sb.length,
+                        android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
+                    )
+                }
+                else -> sb.append(tok)
+            }
+            cursor = m.range.last + 1
+        }
+        if (cursor < line.length) {
+            sb.append(line.substring(cursor))
         }
     }
 

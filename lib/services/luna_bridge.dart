@@ -201,6 +201,7 @@ class LunaBridge {
     String app = '',
     int displayId = -1,
     String confirmPrompt = '',
+    String result = '',
   }) async {
     await _channel.invokeMethod('updateOverlay', {
       'status': status,
@@ -209,6 +210,7 @@ class LunaBridge {
       'app': app,
       'displayId': displayId,
       'confirmPrompt': confirmPrompt,
+      'result': result,
     });
   }
 

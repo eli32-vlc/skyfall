@@ -56,7 +56,6 @@ class LunaVoiceInteractionSession(context: Context) : VoiceInteractionSession(co
                     } else {
                         context.startService(startIntent)
                     }
-                    LunaOverlayService.setExpanded(context, true)
                     return
                 } catch (_: Throwable) {
                     // Fallback through translucent LunaAssistActivity if OEM blocked direct background FGS start

@@ -446,12 +446,17 @@ class LunaController extends ChangeNotifier {
     activeRun = null;
     history.insert(0, finalRun);
     await refreshStatus();
-    final finishText = finalRun.result.isNotEmpty
-        ? _friendlyError(finalRun.result)
-        : (finalRun.status == 'done' ? 'Done' : finalRun.status);
+    final finishStatus = finalRun.status;
+    final shortBadge = finishStatus == 'done'
+        ? 'Done'
+        : (finishStatus == 'stopped' ? 'Stopped' : 'Error');
     await _syncOverlay(
-      overrideStep: finishText,
+      overrideStatus: finishStatus,
+      overrideStep: shortBadge,
       overrideApp: finalRun.currentApp,
+      overrideResult: finalRun.result.isNotEmpty
+          ? (finishStatus == 'error' ? _friendlyError(finalRun.result) : finalRun.result)
+          : '',
     );
     notifyListeners();
   }
@@ -636,14 +641,19 @@ class LunaController extends ChangeNotifier {
     }
   }
 
-  Future<void> _syncOverlay({String? overrideStep, String? overrideApp}) async {
+  Future<void> _syncOverlay({
+    String? overrideStatus,
+    String? overrideStep,
+    String? overrideApp,
+    String? overrideResult,
+  }) async {
     if (!status.overlayRunning) return;
     final run = activeRun;
     final lastStep = run != null && run.steps.isNotEmpty
         ? _formatStepForUser(run.steps.last)
         : (run != null ? 'Looking at screen' : '');
     await bridge.updateOverlay(
-      status: run?.status ?? 'idle',
+      status: overrideStatus ?? run?.status ?? 'idle',
       title: run?.goal ?? 'Luna',
       step: overrideStep ?? lastStep,
       app: overrideApp ?? run?.currentApp ?? '',
@@ -651,6 +661,7 @@ class LunaController extends ChangeNotifier {
           ? run.displayId
           : status.virtualDisplayId,
       confirmPrompt: run?.confirmPrompt ?? '',
+      result: overrideResult ?? '',
     );
   }
 
