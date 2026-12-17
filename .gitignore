@@ -49,3 +49,7 @@ app.*.map.json
 
 # Release APKs
 *.apk
+
+# Local artifacts
+screenshots/
+android/build/
