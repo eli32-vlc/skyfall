@@ -357,24 +357,33 @@ class LunaOverlayService : Service() {
     private var listeningVoice = false
     private var micPulseAnimator: ValueAnimator? = null
 
+    // Top Doubao-style Dynamic Island live background screen window
+    private var islandRoot: FrameLayout? = null
+    private var islandParams: WindowManager.LayoutParams? = null
+    private var islandCompactView: LinearLayout? = null
+    private var islandExpandedView: FrameLayout? = null
+    private var islandThumbImage: ImageView? = null
+    private var islandStatusText: TextView? = null
+    private var islandScreenImage: ImageView? = null
+    private var islandExpanded = false
+
     private val previewPoller = object : Runnable {
         override fun run() {
             if (!isRunning) return
-            if (expanded) {
-                if (currentDisplayId > 0) {
-                    fetchPreviewFrame(currentDisplayId)
-                    mainHandler.postDelayed(this, 350)
-                } else {
-                    bgExecutor.execute {
-                        val vd = LunaDaemonManager.getStatus().optInt("virtualDisplayId", -1)
-                        if (vd > 0) {
-                            currentDisplayId = vd
-                            mainHandler.post { refreshUi() }
-                            fetchPreviewFrame(vd)
-                        }
+            val isActiveTask = currentStatus == "running" || currentStatus == "paused" || currentStatus == "confirm"
+            if (currentDisplayId > 0) {
+                fetchPreviewFrame(currentDisplayId)
+                mainHandler.postDelayed(this, if (islandExpanded) 280 else 450)
+            } else if (expanded || isActiveTask) {
+                bgExecutor.execute {
+                    val vd = LunaDaemonManager.getStatus().optInt("virtualDisplayId", -1)
+                    if (vd > 0) {
+                        currentDisplayId = vd
+                        mainHandler.post { refreshUi() }
+                        fetchPreviewFrame(vd)
                     }
-                    mainHandler.postDelayed(this, 700)
                 }
+                mainHandler.postDelayed(this, 700)
             } else {
                 mainHandler.postDelayed(this, 900)
             }
@@ -388,6 +397,7 @@ class LunaOverlayService : Service() {
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
         startForegroundWithNotif()
         buildAndAttachOverlay()
+        buildAndAttachDynamicIsland()
         isRunning = true
         mainHandler.post(previewPoller)
     }
@@ -429,6 +439,10 @@ class LunaOverlayService : Service() {
         mainHandler.removeCallbacks(previewPoller)
         try {
             rootView?.let { windowManager.removeView(it) }
+        } catch (_: Exception) {
+        }
+        try {
+            islandRoot?.let { windowManager.removeView(it) }
         } catch (_: Exception) {
         }
         bgExecutor.shutdownNow()
@@ -575,119 +589,10 @@ class LunaOverlayService : Service() {
         sheet.addView(subtitle)
         statusSubtitle = subtitle
 
-        // Live background display preview (ONLY visible when background virtual display has a frame)
-        val previewBox = FrameLayout(this).apply {
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                dp(210),
-            ).apply {
-                bottomMargin = dp(10)
-            }
-            background = roundRect(Color.parseColor("#F5F5F7"), dp(14), Color.parseColor("#E5E5EA"), dp(1))
-            clipToOutline = true
-            outlineProvider = object : ViewOutlineProvider() {
-                override fun getOutline(view: View, outline: Outline) {
-                    outline.setRoundRect(0, 0, view.width, view.height, dp(14).toFloat())
-                }
-            }
-            visibility = View.GONE
-        }
-
-        val pImg = ImageView(this).apply {
-            layoutParams = FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT,
-                FrameLayout.LayoutParams.MATCH_PARENT,
-            )
-            scaleType = ImageView.ScaleType.FIT_CENTER
-        }
-
-        val openCornerBtn = FrameLayout(this).apply {
-            layoutParams = FrameLayout.LayoutParams(dp(30), dp(30), Gravity.TOP or Gravity.END).apply {
-                topMargin = dp(8)
-                marginEnd = dp(8)
-            }
-            background = roundRect(Color.parseColor("#F2FFFFFF"), dp(8), Color.parseColor("#E5E5EA"), dp(1))
-            setOnClickListener {
-                emitEvent(mapOf("type" to "open_foreground", "app" to currentApp))
-            }
-        }
-        openCornerBtn.addView(
-            LucideIconView(this, "arrow-up-right", Color.parseColor("#111113"), 1.8f).apply {
-                layoutParams = FrameLayout.LayoutParams(dp(18), dp(18), Gravity.CENTER)
-            },
-        )
-
-        val toBadge = TextView(this).apply {
-            text = "Direct touch"
-            setTextColor(Color.WHITE)
-            textSize = 11f
-            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-            setPadding(dp(9), dp(4), dp(9), dp(4))
-            background = roundRect(Color.parseColor("#CC111113"), dp(8))
-            layoutParams = FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.WRAP_CONTENT,
-                FrameLayout.LayoutParams.WRAP_CONTENT,
-                Gravity.BOTTOM or Gravity.START,
-            ).apply {
-                bottomMargin = dp(8)
-                marginStart = dp(8)
-            }
-            visibility = View.GONE
-        }
-
-        previewBox.addView(pImg)
-        previewBox.addView(openCornerBtn)
-        previewBox.addView(toBadge)
-
-        var touchDownX = 0f
-        var touchDownY = 0f
-        var touchDownAt = 0L
-        previewBox.setOnTouchListener { v, event ->
-            if (!takeOverEnabled || currentDisplayId <= 0) return@setOnTouchListener false
-            when (event.action) {
-                MotionEvent.ACTION_DOWN -> {
-                    touchDownX = event.x
-                    touchDownY = event.y
-                    touchDownAt = System.currentTimeMillis()
-                    true
-                }
-                MotionEvent.ACTION_UP -> {
-                    val mappedStart = mapPreviewPoint(v, touchDownX, touchDownY)
-                    val mappedEnd = mapPreviewPoint(v, event.x, event.y)
-                    val dt = System.currentTimeMillis() - touchDownAt
-                    val dist = abs(event.x - touchDownX) + abs(event.y - touchDownY)
-                    bgExecutor.execute {
-                        if (dist > dp(14)) {
-                            LunaDaemonManager.call(
-                                "swipe",
-                                JSONObject()
-                                    .put("displayId", currentDisplayId)
-                                    .put("x1", mappedStart.first)
-                                    .put("y1", mappedStart.second)
-                                    .put("x2", mappedEnd.first)
-                                    .put("y2", mappedEnd.second)
-                                    .put("durationMs", dt.coerceIn(120, 800)),
-                            )
-                        } else {
-                            LunaDaemonManager.call(
-                                "tap",
-                                JSONObject()
-                                    .put("displayId", currentDisplayId)
-                                    .put("x", mappedEnd.first)
-                                    .put("y", mappedEnd.second),
-                            )
-                        }
-                    }
-                    true
-                }
-                else -> true
-            }
-        }
-
-        sheet.addView(previewBox)
-        previewWrapper = previewBox
-        previewImage = pImg
-        takeOverBadge = toBadge
+        // Preview now lives in the top Dynamic Island pill instead of the bottom tray
+        previewWrapper = null
+        previewImage = null
+        takeOverBadge = null
 
         // Active monochrome controls (ONLY when running/paused or preview active)
         val actionsRow = LinearLayout(this).apply {
@@ -1125,9 +1030,285 @@ class LunaOverlayService : Service() {
         }
     }
 
+    private fun buildAndAttachDynamicIsland() {
+        val overlayType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+        } else {
+            @Suppress("DEPRECATION")
+            WindowManager.LayoutParams.TYPE_PHONE
+        }
+
+        val lp = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            overlayType,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT,
+        ).apply {
+            gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+            x = 0
+            y = dp(10)
+        }
+        islandParams = lp
+
+        val container = FrameLayout(this).apply {
+            visibility = View.GONE
+            clipChildren = false
+            clipToPadding = false
+        }
+
+        // Compact Dynamic Island pill: ONLY live background mini-screen + 1-line status
+        val compact = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(8), dp(6), dp(14), dp(6))
+            background = roundRect(
+                Color.parseColor("#F20E1312"),
+                dp(99),
+                Color.parseColor("#2A3F3B"),
+                dp(1),
+            )
+            elevation = dp(10).toFloat()
+            setOnTouchListener { v, ev ->
+                when (ev.action) {
+                    MotionEvent.ACTION_DOWN ->
+                        v.animate().scaleX(0.94f).scaleY(0.94f).setDuration(90).start()
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL ->
+                        v.animate().scaleX(1f).scaleY(1f).setDuration(160)
+                            .setInterpolator(OvershootInterpolator(1.4f)).start()
+                }
+                false
+            }
+            setOnClickListener {
+                setIslandExpanded(true)
+            }
+        }
+
+        val thumbFrame = FrameLayout(this).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(24), dp(34)).apply {
+                marginEnd = dp(9)
+            }
+            background = roundRect(Color.parseColor("#1C2624"), dp(7))
+            clipToOutline = true
+            outlineProvider = object : ViewOutlineProvider() {
+                override fun getOutline(view: View, outline: Outline) {
+                    outline.setRoundRect(0, 0, view.width, view.height, dp(7).toFloat())
+                }
+            }
+        }
+        val thumbImg = ImageView(this).apply {
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT,
+            )
+            scaleType = ImageView.ScaleType.CENTER_CROP
+        }
+        thumbFrame.addView(thumbImg)
+
+        val statusTxt = TextView(this).apply {
+            text = "Background"
+            setTextColor(Color.WHITE)
+            textSize = 12.5f
+            maxLines = 1
+            maxWidth = dp(168)
+            ellipsize = TextUtils.TruncateAt.END
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        }
+
+        compact.addView(thumbFrame)
+        compact.addView(statusTxt)
+        islandCompactView = compact
+        islandThumbImage = thumbImg
+        islandStatusText = statusTxt
+
+        // Expanded Dynamic Island: clean 9:16 portrait live screen ONLY (zero letterboxing)
+        val expandedShell = FrameLayout(this).apply {
+            layoutParams = FrameLayout.LayoutParams(dp(208), dp(364))
+            setPadding(dp(6), dp(6), dp(6), dp(6))
+            background = roundRect(
+                Color.parseColor("#F50E1312"),
+                dp(26),
+                Color.parseColor("#2A3F3B"),
+                dp(1),
+            )
+            elevation = dp(16).toFloat()
+            visibility = View.GONE
+        }
+
+        val screenFrame = FrameLayout(this).apply {
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT,
+            )
+            background = roundRect(Color.parseColor("#0B0F0E"), dp(20))
+            clipToOutline = true
+            outlineProvider = object : ViewOutlineProvider() {
+                override fun getOutline(view: View, outline: Outline) {
+                    outline.setRoundRect(0, 0, view.width, view.height, dp(20).toFloat())
+                }
+            }
+        }
+
+        val screenImg = ImageView(this).apply {
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT,
+            )
+            scaleType = ImageView.ScaleType.CENTER_CROP
+        }
+        islandScreenImage = screenImg
+
+        var downX = 0f
+        var downY = 0f
+        var downAt = 0L
+        screenFrame.setOnTouchListener { v, ev ->
+            if (currentDisplayId <= 0) return@setOnTouchListener false
+            when (ev.action) {
+                MotionEvent.ACTION_DOWN -> {
+                    downX = ev.x
+                    downY = ev.y
+                    downAt = System.currentTimeMillis()
+                    true
+                }
+                MotionEvent.ACTION_UP -> {
+                    val ms = mapPreviewPoint(v, downX, downY)
+                    val me = mapPreviewPoint(v, ev.x, ev.y)
+                    val dt = System.currentTimeMillis() - downAt
+                    val dist = abs(ev.x - downX) + abs(ev.y - downY)
+                    bgExecutor.execute {
+                        if (dist > dp(14)) {
+                            LunaDaemonManager.call(
+                                "swipe",
+                                JSONObject()
+                                    .put("displayId", currentDisplayId)
+                                    .put("x1", ms.first)
+                                    .put("y1", ms.second)
+                                    .put("x2", me.first)
+                                    .put("y2", me.second)
+                                    .put("durationMs", dt.coerceIn(120, 800)),
+                            )
+                        } else {
+                            LunaDaemonManager.call(
+                                "tap",
+                                JSONObject()
+                                    .put("displayId", currentDisplayId)
+                                    .put("x", me.first)
+                                    .put("y", me.second),
+                            )
+                        }
+                    }
+                    true
+                }
+                else -> true
+            }
+        }
+
+        val collapseBtn = FrameLayout(this).apply {
+            layoutParams = FrameLayout.LayoutParams(dp(28), dp(28), Gravity.TOP or Gravity.START).apply {
+                topMargin = dp(8)
+                marginStart = dp(8)
+            }
+            background = roundRect(Color.parseColor("#B30E1312"), dp(99))
+            setOnClickListener { setIslandExpanded(false) }
+        }
+        collapseBtn.addView(
+            LucideIconView(this, "x", Color.WHITE, 2.0f).apply {
+                layoutParams = FrameLayout.LayoutParams(dp(15), dp(15), Gravity.CENTER)
+            },
+        )
+
+        val openAppBtn = FrameLayout(this).apply {
+            layoutParams = FrameLayout.LayoutParams(dp(28), dp(28), Gravity.TOP or Gravity.END).apply {
+                topMargin = dp(8)
+                marginEnd = dp(8)
+            }
+            background = roundRect(Color.parseColor("#B30E1312"), dp(99))
+            setOnClickListener {
+                emitEvent(mapOf("type" to "open_foreground", "app" to currentApp))
+            }
+        }
+        openAppBtn.addView(
+            LucideIconView(this, "arrow-up-right", Color.WHITE, 2.0f).apply {
+                layoutParams = FrameLayout.LayoutParams(dp(15), dp(15), Gravity.CENTER)
+            },
+        )
+
+        screenFrame.addView(screenImg)
+        screenFrame.addView(collapseBtn)
+        screenFrame.addView(openAppBtn)
+        expandedShell.addView(screenFrame)
+        islandExpandedView = expandedShell
+
+        container.addView(compact)
+        container.addView(expandedShell)
+        islandRoot = container
+        try {
+            windowManager.addView(container, lp)
+        } catch (_: Throwable) {
+        }
+    }
+
+    private var islandMorphAnim: ValueAnimator? = null
+
+    private fun setIslandExpanded(expand: Boolean) {
+        islandExpanded = expand
+        islandMorphAnim?.cancel()
+        val compact = islandCompactView
+        val exp = islandExpandedView
+        if (expand && exp != null) {
+            compact?.visibility = View.GONE
+            exp.visibility = View.VISIBLE
+            exp.pivotX = dp(104).toFloat()
+            exp.pivotY = 0f
+            exp.alpha = 0.72f
+            val startW = dp(156)
+            val endW = dp(208)
+            val startH = dp(46)
+            val endH = dp(364)
+            islandMorphAnim = ValueAnimator.ofFloat(0f, 1f).apply {
+                duration = 280L
+                interpolator = OvershootInterpolator(0.9f)
+                addUpdateListener { anim ->
+                    val f = anim.animatedValue as Float
+                    val cf = f.coerceIn(0f, 1.06f)
+                    val lp = exp.layoutParams
+                    lp.width = (startW + (endW - startW) * cf).toInt().coerceAtLeast(startW)
+                    lp.height = (startH + (endH - startH) * cf).toInt().coerceAtLeast(startH)
+                    exp.layoutParams = lp
+                    exp.alpha = (0.72f + 0.28f * f.coerceIn(0f, 1f))
+                }
+                start()
+            }
+        } else if (compact != null) {
+            exp?.visibility = View.GONE
+            compact.visibility = View.VISIBLE
+            compact.pivotX = compact.width.coerceAtLeast(dp(80)) * 0.5f
+            compact.pivotY = 0f
+            compact.scaleX = 1.12f
+            compact.scaleY = 1.24f
+            compact.alpha = 0.75f
+            compact.animate()
+                .scaleX(1f)
+                .scaleY(1f)
+                .alpha(1f)
+                .setDuration(240)
+                .setInterpolator(DecelerateInterpolator(2.3f))
+                .start()
+        }
+        val r = islandRoot
+        val lp = islandParams
+        if (r != null && lp != null && r.isAttachedToWindow) {
+            try {
+                windowManager.updateViewLayout(r, lp)
+            } catch (_: Throwable) {
+            }
+        }
+    }
+
     private fun refreshUi() {
         val isActiveTask = currentStatus == "running" || currentStatus == "paused" || currentStatus == "confirm"
-        val showPreview = currentDisplayId > 0 && (isActiveTask || hasPreviewFrame)
+        val showIsland = currentDisplayId > 0 && (isActiveTask || hasPreviewFrame)
         val cleanStep = currentStep.trim()
         val showSubtitle = cleanStep.isNotEmpty() && !cleanStep.equals("Ready", ignoreCase = true)
 
@@ -1137,8 +1318,20 @@ class LunaOverlayService : Service() {
             sheetContainer?.visibility = View.VISIBLE
         } else {
             sheetContainer?.visibility = View.GONE
-            capsuleContainer?.visibility = if (isActiveTask) View.VISIBLE else View.GONE
-            rootView?.visibility = if (isActiveTask) View.VISIBLE else View.GONE
+            capsuleContainer?.visibility = if (isActiveTask && !showIsland) View.VISIBLE else View.GONE
+            rootView?.visibility = if (isActiveTask && !showIsland) View.VISIBLE else View.GONE
+        }
+
+        islandRoot?.visibility = if (showIsland) View.VISIBLE else View.GONE
+        if (!showIsland && islandExpanded) {
+            islandExpanded = false
+            islandCompactView?.visibility = View.VISIBLE
+            islandExpandedView?.visibility = View.GONE
+        }
+        islandStatusText?.text = when {
+            showSubtitle -> cleanStep
+            currentTitle.isNotBlank() && currentTitle != "Luna" -> currentTitle
+            else -> "Running in background"
         }
 
         capsuleLabel?.text = when (currentStatus) {
@@ -1148,7 +1341,7 @@ class LunaOverlayService : Service() {
             else -> "Luna"
         }
 
-        val showHeader = isActiveTask || showPreview || showSubtitle
+        val showHeader = isActiveTask || showSubtitle
         headerRow?.visibility = if (showHeader) View.VISIBLE else View.GONE
         inlineCloseBtn?.visibility = if (showHeader) View.GONE else View.VISIBLE
         headerTitle?.text = if (isActiveTask && currentTitle.isNotBlank()) currentTitle else "Luna"
@@ -1156,24 +1349,11 @@ class LunaOverlayService : Service() {
         statusSubtitle?.visibility = if (showSubtitle) View.VISIBLE else View.GONE
         statusSubtitle?.text = cleanStep
 
-        previewWrapper?.visibility = if (showPreview) View.VISIBLE else View.GONE
-        takeOverBadge?.visibility = if (showPreview && takeOverEnabled) View.VISIBLE else View.GONE
-
-        activeActionsRow?.visibility = if (isActiveTask || showPreview) View.VISIBLE else View.GONE
+        activeActionsRow?.visibility = if (isActiveTask) View.VISIBLE else View.GONE
         pauseBtn?.visibility = if (isActiveTask) View.VISIBLE else View.GONE
         stopBtn?.visibility = if (isActiveTask) View.VISIBLE else View.GONE
+        takeOverBtn?.visibility = View.GONE
         pauseBtn?.text = if (currentStatus == "paused") "Resume" else "Pause"
-
-        takeOverBtn?.text = if (takeOverEnabled) "Taking Over" else "Take Over"
-        takeOverBtn?.background = roundRect(
-            if (takeOverEnabled) Color.parseColor("#111113") else Color.WHITE,
-            dp(10),
-            if (takeOverEnabled) Color.parseColor("#111113") else Color.parseColor("#E5E5EA"),
-            dp(1),
-        )
-        takeOverBtn?.setTextColor(
-            if (takeOverEnabled) Color.WHITE else Color.parseColor("#111113"),
-        )
 
         if (currentStatus == "confirm" && currentConfirmPrompt.isNotBlank()) {
             confirmCard?.visibility = View.VISIBLE
@@ -1191,7 +1371,7 @@ class LunaOverlayService : Service() {
                 "capture_frame",
                 JSONObject()
                     .put("displayId", displayId)
-                    .put("quality", 60)
+                    .put("quality", 62)
                     .put("maxWidth", 420),
             )
             if (!res.optBoolean("ok", false)) return@execute
@@ -1204,7 +1384,8 @@ class LunaOverlayService : Service() {
             mainHandler.post {
                 val firstFrame = !hasPreviewFrame
                 hasPreviewFrame = true
-                previewImage?.setImageBitmap(bmp)
+                islandThumbImage?.setImageBitmap(bmp)
+                islandScreenImage?.setImageBitmap(bmp)
                 if (firstFrame) refreshUi()
             }
         }

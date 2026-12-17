@@ -114,6 +114,7 @@ class OpenAiAgent {
 
     var run = initialRun;
     final steps = List<AgentStep>.from(run.steps);
+    List<Map<String, String>> todos = [];
 
     void emit(TaskRun next) {
       run = next;
@@ -224,6 +225,7 @@ class OpenAiAgent {
           appIndexText: appIndexText,
           memories: memories,
           history: history,
+          todos: todos,
           fastMode: fastMode,
         );
       } catch (e) {
@@ -298,6 +300,47 @@ class OpenAiAgent {
         stepNum++;
 
         switch (type) {
+          case 'update_todo':
+            final rawItems = act['items'] as List<dynamic>? ?? const [];
+            final nextTodos = <Map<String, String>>[];
+            for (int idx = 0; idx < rawItems.length; idx++) {
+              final item = rawItems[idx];
+              if (item is Map) {
+                final task = (item['task'] ?? item['title'] ?? item['text'] ?? '')
+                    .toString()
+                    .trim();
+                if (task.isEmpty) continue;
+                final st = (item['status'] ?? 'pending').toString().trim();
+                final id = (item['id'] ?? '${idx + 1}').toString();
+                nextTodos.add({'id': id, 'task': task, 'status': st});
+              } else if (item is String && item.trim().isNotEmpty) {
+                nextTodos.add({
+                  'id': '${idx + 1}',
+                  'task': item.trim(),
+                  'status': idx == 0 ? 'in_progress' : 'pending',
+                });
+              }
+            }
+            if (nextTodos.isNotEmpty) {
+              todos = nextTodos;
+              final active = nextTodos.firstWhere(
+                (t) => t['status'] == 'in_progress',
+                orElse: () => nextTodos.firstWhere(
+                  (t) => t['status'] == 'pending',
+                  orElse: () => nextTodos.last,
+                ),
+              );
+              steps.add(AgentStep(
+                index: stepNum,
+                action: 'update_todo',
+                detail: active['task'] ?? 'Planning steps',
+                timestamp: DateTime.now(),
+              ));
+              history.add('STEP $stepNum: todo updated (${nextTodos.length} items)');
+              emit(run.copyWith(steps: List.from(steps)));
+            }
+            break;
+
           case 'open_app':
             final pkg = act['package'] as String? ?? '';
             if (pkg.isEmpty) break;
@@ -508,16 +551,23 @@ class OpenAiAgent {
     required String appIndexText,
     required List<String> memories,
     required List<String> history,
+    required List<Map<String, String>> todos,
     required bool fastMode,
   }) async {
     final uri = _chatCompletionsUri(config.baseUrl);
     final sysPrompt = StringBuffer()
       ..writeln(
-          'You are Luna, a fast Android phone automation agent. Return ONLY valid JSON.')
+          'You are Luna, a fast Android phone automation agent. Use tool calls (or valid JSON) to act.')
       ..writeln('Screen size: ${screenW}x$screenH pixels.')
+      ..writeln('Workflow (Todo-list architecture):')
       ..writeln(
-          'Return either a single action object or {"actions":[...]} to batch fast micro-actions (e.g. click input + type + key enter) in one turn.')
+          '1. ALWAYS start by calling update_todo first to break the user goal into concise, concrete steps (you may batch update_todo with your first UI action in the same turn for speed).')
+      ..writeln(
+          '2. Update your todo list dynamically via update_todo whenever a step finishes, a new popup/requirement appears, or the plan needs to change (add, edit, reorder, or skip items freely).')
+      ..writeln(
+          '3. You may return multiple parallel tool calls or {"actions":[...]} to batch fast micro-actions (e.g. click + type + key enter) in one turn.')
       ..writeln('Actions:')
+      ..writeln('- {"action":"update_todo","items":[{"id":"1","task":"...","status":"in_progress|pending|done|skipped"}]}')
       ..writeln('- {"action":"open_app","package":"com.example.app"}')
       ..writeln('- {"action":"click","x":360,"y":640,"reason":"short"}')
       ..writeln('- {"action":"long_press","x":360,"y":640,"durationMs":550}')
@@ -541,6 +591,14 @@ class OpenAiAgent {
     }
 
     final userText = StringBuffer()..writeln('Goal: $goal');
+    if (todos.isEmpty) {
+      userText.writeln('Current todo list: (empty — call update_todo first to plan steps)');
+    } else {
+      userText.writeln('Current todo list:');
+      for (final t in todos) {
+        userText.writeln('- [${t['status']}] ${t['id']}: ${t['task']}');
+      }
+    }
     if (history.isNotEmpty) {
       userText.writeln('Recent steps:\n${history.take(12).join("\n")}');
     }
@@ -683,6 +741,28 @@ class OpenAiAgent {
   }
 
   static final List<Map<String, dynamic>> _toolDefinitions = [
+    _tool(
+      'update_todo',
+      'Create or revise the dynamic todo list for the current goal. Call this first to plan steps, and update it whenever steps finish or the plan changes.',
+      {
+        'items': {
+          'type': 'array',
+          'items': {
+            'type': 'object',
+            'properties': {
+              'id': {'type': 'string'},
+              'task': {'type': 'string'},
+              'status': {
+                'type': 'string',
+                'enum': ['pending', 'in_progress', 'done', 'skipped'],
+              },
+            },
+            'required': ['task', 'status'],
+          },
+        },
+      },
+      ['items'],
+    ),
     _tool('open_app', 'Launch an installed Android app by package name', {
       'package': {'type': 'string', 'description': 'Android package name'},
     }, ['package']),

@@ -553,6 +553,8 @@ class LunaController extends ChangeNotifier {
   String _formatStepForUser(AgentStep step) {
     final detail = step.detail.trim();
     switch (step.action) {
+      case 'update_todo':
+        return step.detail.isNotEmpty ? step.detail : 'Planning steps';
       case 'open_app':
         return 'Opening ${_appNameForPackage(detail)}';
       case 'click':

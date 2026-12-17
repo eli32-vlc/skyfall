@@ -68,5 +68,34 @@ void main() {
     });
     expect(think['action'], 'done');
     expect(think['result'], 'All set');
+
+    // Parallel update_todo + open_app tool calls
+    final todoBatch = agent.parseAssistantMessage({
+      'role': 'assistant',
+      'tool_calls': [
+        {
+          'id': 'call_todo',
+          'type': 'function',
+          'function': {
+            'name': 'update_todo',
+            'arguments':
+                '{"items":[{"id":"1","task":"Open Clock","status":"in_progress"},{"id":"2","task":"Set timer","status":"pending"}]}',
+          },
+        },
+        {
+          'id': 'call_open',
+          'type': 'function',
+          'function': {
+            'name': 'open_app',
+            'arguments': '{"package":"com.android.deskclock"}',
+          },
+        },
+      ],
+    });
+    final acts = todoBatch['actions'] as List;
+    expect(acts.length, 2);
+    expect(acts[0]['action'], 'update_todo');
+    expect((acts[0]['items'] as List).length, 2);
+    expect(acts[1]['action'], 'open_app');
   });
 }
