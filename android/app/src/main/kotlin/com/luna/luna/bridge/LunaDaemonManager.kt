@@ -168,12 +168,17 @@ object LunaDaemonManager {
     fun setDefaultAssistant(context: Context): JSONObject {
         val pkg = context.packageName
         val component = "$pkg/com.luna.luna.assistant.LunaVoiceInteractionService"
-        val recogComponent = "$pkg/com.luna.luna.assistant.LunaRecognitionService"
+        val realRecog = findRealRecognitionService(context)
+        val repairRecogCmd = if (realRecog != null) {
+            "settings put secure voice_recognition_service $realRecog 2>/dev/null || true"
+        } else {
+            "case \"$(settings get secure voice_recognition_service 2>/dev/null)\" in *com.luna.luna*) settings delete secure voice_recognition_service 2>/dev/null || true;; esac"
+        }
         val script = listOf(
             "cmd role add-role-holder --user 0 android.app.role.ASSISTANT $pkg 2>/dev/null || true",
             "settings put secure assistant $component",
             "settings put secure voice_interaction_service $component",
-            "settings put secure voice_recognition_service $recogComponent",
+            repairRecogCmd,
             "settings put secure assist_structure_enabled 1 2>/dev/null || true",
             "appops set $pkg SYSTEM_ALERT_WINDOW allow 2>/dev/null || true",
         ).joinToString(" && ")
@@ -210,16 +215,40 @@ object LunaDaemonManager {
         }
     }
 
+    private fun findRealRecognitionService(context: Context): String? {
+        return try {
+            val intent = android.content.Intent(android.speech.RecognitionService.SERVICE_INTERFACE)
+            val services = context.packageManager.queryIntentServices(intent, 0)
+                .filter { it.serviceInfo.packageName != context.packageName }
+            val preferred = listOf(
+                "com.google.android.tts",
+                "com.google.android.as",
+                "com.google.android.googlequicksearchbox",
+            )
+            val chosen = preferred.firstNotNullOfOrNull { p ->
+                services.firstOrNull { it.serviceInfo.packageName == p }
+            } ?: services.firstOrNull()
+            chosen?.let { "${it.serviceInfo.packageName}/${it.serviceInfo.name}" }
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
     fun setPowerButtonTrigger(context: Context, enabled: Boolean): JSONObject {
         val pkg = context.packageName
         val component = "$pkg/com.luna.luna.assistant.LunaVoiceInteractionService"
-        val recogComponent = "$pkg/com.luna.luna.assistant.LunaRecognitionService"
+        val realRecog = findRealRecognitionService(context)
+        val repairRecogCmd = if (realRecog != null) {
+            "settings put secure voice_recognition_service $realRecog 2>/dev/null || true"
+        } else {
+            "case \"$(settings get secure voice_recognition_service 2>/dev/null)\" in *com.luna.luna*) settings delete secure voice_recognition_service 2>/dev/null || true;; esac"
+        }
         val script = if (enabled) {
             listOf(
                 "cmd role add-role-holder --user 0 android.app.role.ASSISTANT $pkg 2>/dev/null || true",
                 "settings put secure assistant $component",
                 "settings put secure voice_interaction_service $component",
-                "settings put secure voice_recognition_service $recogComponent",
+                repairRecogCmd,
                 "settings put secure assist_structure_enabled 1 2>/dev/null || true",
                 "settings put secure assist_long_press_home_enabled 1 2>/dev/null || true",
                 "settings put global power_button_long_press 5",

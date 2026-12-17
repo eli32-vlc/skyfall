@@ -880,24 +880,73 @@ class LunaOverlayService : Service() {
         refreshUi()
     }
 
+    private fun createRealSpeechRecognizer(): SpeechRecognizer? {
+        // Never bind to Luna's own stub LunaRecognitionService — pick a real system RecognitionService first
+        try {
+            val queryIntent = Intent(android.speech.RecognitionService.SERVICE_INTERFACE)
+            val services = packageManager.queryIntentServices(queryIntent, 0)
+                .filter { it.serviceInfo.packageName != packageName }
+            val preferred = listOf(
+                "com.google.android.tts",
+                "com.google.android.as",
+                "com.google.android.googlequicksearchbox",
+            )
+            val chosen = preferred.firstNotNullOfOrNull { p ->
+                services.firstOrNull { it.serviceInfo.packageName == p }
+            } ?: services.firstOrNull()
+            if (chosen != null) {
+                val cn = android.content.ComponentName(
+                    chosen.serviceInfo.packageName,
+                    chosen.serviceInfo.name,
+                )
+                return SpeechRecognizer.createSpeechRecognizer(this, cn)
+            }
+        } catch (_: Throwable) {
+        }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            try {
+                if (SpeechRecognizer.isOnDeviceRecognitionAvailable(this)) {
+                    return SpeechRecognizer.createOnDeviceSpeechRecognizer(this)
+                }
+            } catch (_: Throwable) {
+            }
+        }
+
+        val defaultRecog = try {
+            android.provider.Settings.Secure.getString(contentResolver, "voice_recognition_service").orEmpty()
+        } catch (_: Throwable) {
+            ""
+        }
+        if (!defaultRecog.contains(packageName) && SpeechRecognizer.isRecognitionAvailable(this)) {
+            return SpeechRecognizer.createSpeechRecognizer(this)
+        }
+        return null
+    }
+
     private fun startVoiceInput() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M &&
             checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED
         ) {
-            currentStep = "Grant microphone permission in Android Settings for voice input"
-            refreshUi()
-            return
-        }
-        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
-            currentStep = "No speech recognizer available on this device"
+            currentStep = "Allow Microphone permission in Luna setup"
             refreshUi()
             return
         }
         stopVoiceInput()
+        val sr = try {
+            createRealSpeechRecognizer()
+        } catch (_: Throwable) {
+            null
+        }
+        if (sr == null) {
+            currentStep = "No speech engine found — install Speech Recognition & Synthesis (Google)"
+            refreshUi()
+            return
+        }
         try {
-            val sr = SpeechRecognizer.createSpeechRecognizer(this)
             speechRecognizer = sr
             listeningVoice = true
+            var lastPartial = ""
             inputField?.hint = "Listening..."
             micBtnView?.background = roundRect(Color.parseColor("#0F766E"), dp(99))
             micPulseAnimator = ValueAnimator.ofFloat(1f, 1.12f, 1f).apply {
@@ -911,13 +960,37 @@ class LunaOverlayService : Service() {
                 start()
             }
             sr.setRecognitionListener(object : RecognitionListener {
-                override fun onReadyForSpeech(params: android.os.Bundle?) {}
+                override fun onReadyForSpeech(params: android.os.Bundle?) {
+                    inputField?.hint = "Speak now..."
+                }
                 override fun onBeginningOfSpeech() {}
-                override fun onRmsChanged(rmsdB: Float) {}
+                override fun onRmsChanged(rmsdB: Float) {
+                    val norm = ((rmsdB + 2f) / 12f).coerceIn(0f, 1f)
+                    val s = 1f + norm * 0.16f
+                    micBtnView?.scaleX = s
+                    micBtnView?.scaleY = s
+                }
                 override fun onBufferReceived(buffer: ByteArray?) {}
-                override fun onEndOfSpeech() {}
+                override fun onEndOfSpeech() {
+                    inputField?.hint = "Processing..."
+                }
                 override fun onError(error: Int) {
+                    val fallback = lastPartial.trim()
                     stopVoiceInput()
+                    if (fallback.isNotEmpty()) {
+                        inputField?.setText(fallback)
+                        submitInputText()
+                        return
+                    }
+                    val msg = when (error) {
+                        SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "Allow Microphone permission"
+                        SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "Didn't catch that"
+                        SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "Voice network error"
+                        SpeechRecognizer.ERROR_AUDIO -> "Microphone busy or unavailable"
+                        else -> "Voice input error ($error)"
+                    }
+                    currentStep = msg
+                    refreshUi()
                 }
                 override fun onResults(results: android.os.Bundle?) {
                     val spoken = results
@@ -925,6 +998,7 @@ class LunaOverlayService : Service() {
                         ?.firstOrNull()
                         ?.trim()
                         .orEmpty()
+                        .ifEmpty { lastPartial.trim() }
                     stopVoiceInput()
                     if (spoken.isNotEmpty()) {
                         inputField?.setText(spoken)
@@ -938,6 +1012,7 @@ class LunaOverlayService : Service() {
                         ?.trim()
                         .orEmpty()
                     if (partial.isNotEmpty()) {
+                        lastPartial = partial
                         inputField?.setText(partial)
                         inputField?.setSelection(partial.length)
                     }
@@ -948,10 +1023,13 @@ class LunaOverlayService : Service() {
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                 putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
                 putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, packageName)
+                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
             }
             sr.startListening(intent)
-        } catch (_: Throwable) {
+        } catch (t: Throwable) {
             stopVoiceInput()
+            currentStep = "Voice input failed: ${t.message ?: t.javaClass.simpleName}"
+            refreshUi()
         }
     }
 
