@@ -223,38 +223,58 @@ class OpenAiAgent {
         history.add('USER_STEER: $s');
       }
 
-      Map<String, dynamic> plan;
-      try {
-        plan = await _callModel(
-          config: config,
-          goal: run.goal,
-          screenW: srcW,
-          screenH: srcH,
-          jpegBase64: jpegB64,
-          uiSummary: uiSummary,
-          appIndexText: appIndexText,
-          memories: memories,
-          history: history,
-          todos: todos,
-          fastMode: fastMode,
-        );
-      } catch (e) {
-        if (_stopped) break;
-        if (_interruptCurrentRequest) {
-          // User steered mid-flight; immediately re-plan on next iteration
-          continue;
+      Map<String, dynamic>? plan;
+      Object? lastApiError;
+      const maxApiRetries = 40;
+      for (int attempt = 1; attempt <= maxApiRetries; attempt++) {
+        if (_stopped || _interruptCurrentRequest) break;
+        try {
+          plan = await _callModel(
+            config: config,
+            goal: run.goal,
+            screenW: srcW,
+            screenH: srcH,
+            jpegBase64: jpegB64,
+            uiSummary: uiSummary,
+            appIndexText: appIndexText,
+            memories: memories,
+            history: history,
+            todos: todos,
+            fastMode: fastMode,
+          );
+          break;
+        } catch (e) {
+          lastApiError = e;
+          if (_stopped || _interruptCurrentRequest) break;
+          if (attempt < maxApiRetries) {
+            final delayMs = (400 * attempt).clamp(400, 3000);
+            emit(run.copyWith(
+              steps: [
+                ...steps,
+                AgentStep(
+                  index: stepNum,
+                  action: 'retry',
+                  detail: 'Retrying ($attempt/$maxApiRetries)...',
+                  timestamp: DateTime.now(),
+                ),
+              ],
+            ));
+            await Future<void>.delayed(Duration(milliseconds: delayMs));
+          }
         }
+      }
+
+      if (_stopped) break;
+      if (_interruptCurrentRequest) continue;
+      if (plan == null) {
         final errRun = run.copyWith(
           status: 'error',
-          result: e.toString(),
+          result: lastApiError?.toString() ?? 'API request failed after $maxApiRetries retries',
           steps: steps,
         );
         emit(errRun);
         return errRun;
       }
-
-      if (_stopped) break;
-      if (_interruptCurrentRequest) continue;
 
       // Support single action OR Skydive-style batched micro-actions in one turn
       final rawActions = plan['actions'] as List<dynamic>?;

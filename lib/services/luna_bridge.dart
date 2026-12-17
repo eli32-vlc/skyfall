@@ -39,6 +39,17 @@ class LunaBridge {
     return res ?? const {'ok': false};
   }
 
+  Future<Map<dynamic, dynamic>> requestNotificationPermission() async {
+    final res = await _channel.invokeMethod<Map<dynamic, dynamic>>(
+      'requestNotificationPermission',
+    );
+    return res ?? const {'ok': false};
+  }
+
+  Future<void> setIslandPosition(bool behindCamera) async {
+    await _channel.invokeMethod('setIslandPosition', {'behindCamera': behindCamera});
+  }
+
   Future<Map<dynamic, dynamic>> startShizuku() async {
     final res =
         await _channel.invokeMethod<Map<dynamic, dynamic>>('startShizuku');

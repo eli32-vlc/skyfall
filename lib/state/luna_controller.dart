@@ -27,6 +27,7 @@ class LunaController extends ChangeNotifier {
 
   bool busy = false;
   bool onboardingDone = true;
+  bool islandBehindCamera = false;
   String? notice;
 
   bool get needsOnboarding => !onboardingDone;
@@ -40,6 +41,7 @@ class LunaController extends ChangeNotifier {
 
   Future<void> init() async {
     onboardingDone = await storage.loadOnboardingDone();
+    islandBehindCamera = await storage.loadIslandBehindCamera();
     apiConfig = await storage.loadApiConfig();
     preferredMode = await storage.loadPreferredMode();
     useBackground = await storage.loadUseBackground();
@@ -51,14 +53,33 @@ class LunaController extends ChangeNotifier {
     await refreshStatus();
     await _restorePersistentStateIfEmpty();
     await _ensureOverlayStarted();
+    await bridge.setIslandPosition(islandBehindCamera);
     installedApps = await bridge.listInstalledApps();
     notifyListeners();
   }
 
   Future<void> requestMicPermission() async {
     await bridge.requestMicPermission();
-    await Future<void>.delayed(const Duration(milliseconds: 600));
+    await Future<void>.delayed(const Duration(milliseconds: 500));
     await refreshStatus();
+  }
+
+  Future<void> requestNotificationPermission() async {
+    await bridge.requestNotificationPermission();
+    await Future<void>.delayed(const Duration(milliseconds: 500));
+    await refreshStatus();
+  }
+
+  void openPermissionsOnboarding() {
+    onboardingDone = false;
+    notifyListeners();
+  }
+
+  Future<void> setIslandBehindCamera(bool behind) async {
+    islandBehindCamera = behind;
+    await storage.saveIslandBehindCamera(behind);
+    await bridge.setIslandPosition(behind);
+    notifyListeners();
   }
 
   Future<void> completeOnboarding() async {
@@ -521,6 +542,7 @@ class LunaController extends ChangeNotifier {
         }
         break;
       case 'shizuku_permission':
+      case 'permissions_updated':
         refreshStatus();
         break;
     }
@@ -572,6 +594,8 @@ class LunaController extends ChangeNotifier {
     switch (step.action) {
       case 'update_todo':
         return step.detail.isNotEmpty ? step.detail : 'Planning steps';
+      case 'retry':
+        return step.detail.isNotEmpty ? step.detail : 'Retrying...';
       case 'open_app':
         return 'Opening ${_appNameForPackage(detail)}';
       case 'click':

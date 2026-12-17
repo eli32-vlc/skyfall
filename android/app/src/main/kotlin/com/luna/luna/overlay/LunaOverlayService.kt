@@ -64,9 +64,26 @@ class LunaOverlayService : Service() {
         const val ACTION_STOP = "com.luna.luna.overlay.STOP"
         const val ACTION_UPDATE = "com.luna.luna.overlay.UPDATE"
         const val ACTION_SET_EXPANDED = "com.luna.luna.overlay.SET_EXPANDED"
+        const val ACTION_SET_ISLAND_POS = "com.luna.luna.overlay.SET_ISLAND_POS"
 
         @Volatile
         var isRunning: Boolean = false
+
+        @Volatile
+        var islandBehindCamera: Boolean = false
+
+        fun setIslandBehindCamera(context: Context, behind: Boolean) {
+            islandBehindCamera = behind
+            if (!isRunning) return
+            val intent = Intent(context, LunaOverlayService::class.java).apply {
+                action = ACTION_SET_ISLAND_POS
+                putExtra("behindCamera", behind)
+            }
+            try {
+                context.startService(intent)
+            } catch (_: Throwable) {
+            }
+        }
 
         @Volatile
         var eventListener: ((Map<String, Any?>) -> Unit)? = null
@@ -440,6 +457,10 @@ class LunaOverlayService : Service() {
             }
             ACTION_SET_EXPANDED -> {
                 setBoxExpanded(intent.getBooleanExtra("expanded", false))
+            }
+            ACTION_SET_ISLAND_POS -> {
+                islandBehindCamera = intent.getBooleanExtra("behindCamera", false)
+                applyIslandPosition()
             }
         }
         return START_STICKY
@@ -1079,6 +1100,7 @@ class LunaOverlayService : Service() {
             WindowManager.LayoutParams.WRAP_CONTENT,
             overlayType,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
                 WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
             PixelFormat.TRANSLUCENT,
@@ -1100,44 +1122,65 @@ class LunaOverlayService : Service() {
             visibility = View.GONE
             clipChildren = false
             clipToPadding = false
+            // Extra transparent hit-slop below the pill so taps never get swallowed by the status bar
+            setPadding(dp(8), 0, dp(8), dp(10))
         }
 
-        // Compact Dynamic Island pill: pure #000000 OLED black wrapping the camera punch-hole
+        // Compact Dynamic Island pill: slim ~28dp height wrapping the camera punch-hole
         val compact = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(8), dp(5), dp(12), dp(5))
+            setPadding(dp(6), dp(3), dp(9), dp(3))
             background = roundRect(
                 Color.BLACK,
                 dp(99),
-                Color.parseColor("#1A1F1E"),
+                Color.parseColor("#1E2423"),
                 dp(1),
             )
-            elevation = dp(10).toFloat()
+            elevation = dp(8).toFloat()
+            clipToOutline = true
+            outlineProvider = object : ViewOutlineProvider() {
+                override fun getOutline(view: View, outline: Outline) {
+                    outline.setRoundRect(0, 0, view.width, view.height, (view.height / 2f).coerceAtLeast(1f))
+                }
+            }
+            var downX = 0f
+            var downY = 0f
             setOnTouchListener { v, ev ->
                 when (ev.action) {
-                    MotionEvent.ACTION_DOWN ->
-                        v.animate().scaleX(0.94f).scaleY(0.94f).setDuration(90).start()
-                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL ->
-                        v.animate().scaleX(1f).scaleY(1f).setDuration(160)
-                            .setInterpolator(OvershootInterpolator(1.4f)).start()
+                    MotionEvent.ACTION_DOWN -> {
+                        downX = ev.rawX
+                        downY = ev.rawY
+                        v.animate().scaleX(0.94f).scaleY(0.94f).setDuration(80).start()
+                        true
+                    }
+                    MotionEvent.ACTION_UP -> {
+                        v.animate().scaleX(1f).scaleY(1f).setDuration(150)
+                            .setInterpolator(OvershootInterpolator(1.3f)).start()
+                        val moved = kotlin.math.hypot((ev.rawX - downX).toDouble(), (ev.rawY - downY).toDouble())
+                        if (moved < dp(24)) {
+                            setIslandExpanded(true)
+                        }
+                        true
+                    }
+                    MotionEvent.ACTION_CANCEL -> {
+                        v.animate().scaleX(1f).scaleY(1f).setDuration(140).start()
+                        true
+                    }
+                    else -> true
                 }
-                false
-            }
-            setOnClickListener {
-                setIslandExpanded(true)
             }
         }
 
         val thumbFrame = FrameLayout(this).apply {
-            layoutParams = LinearLayout.LayoutParams(dp(22), dp(30)).apply {
-                marginEnd = if (cutoutWidthPx > 0) dp(6) else dp(9)
+            layoutParams = LinearLayout.LayoutParams(dp(14), dp(20)).apply {
+                marginEnd = if (cutoutWidthPx > 0) dp(4) else dp(6)
             }
-            background = roundRect(Color.parseColor("#151918"), dp(6))
+            background = roundRect(Color.parseColor("#151918"), dp(4))
             clipToOutline = true
             outlineProvider = object : ViewOutlineProvider() {
                 override fun getOutline(view: View, outline: Outline) {
-                    outline.setRoundRect(0, 0, view.width, view.height, dp(6).toFloat())
+                    outline.setRoundRect(0, 0, view.width, view.height, dp(4).toFloat())
                 }
             }
         }
@@ -1151,21 +1194,20 @@ class LunaOverlayService : Service() {
         thumbFrame.addView(thumbImg)
 
         val statusTxt = TextView(this).apply {
-            text = "Background"
+            text = "Live"
             setTextColor(Color.WHITE)
-            textSize = 12f
+            textSize = 10.5f
             maxLines = 1
-            maxWidth = dp(148)
+            maxWidth = dp(82)
             ellipsize = TextUtils.TruncateAt.END
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
         }
 
         compact.addView(thumbFrame)
         if (cutoutWidthPx > 0) {
-            // Reserve space directly over the physical front camera lens so thumbnail & status flank it
             compact.addView(
                 View(this).apply {
-                    layoutParams = LinearLayout.LayoutParams(cutoutWidthPx + dp(8), dp(26))
+                    layoutParams = LinearLayout.LayoutParams(cutoutWidthPx + dp(4), dp(20))
                 },
             )
         }
@@ -1295,9 +1337,49 @@ class LunaOverlayService : Service() {
         container.addView(compact)
         container.addView(expandedShell)
         islandRoot = container
+        applyIslandPosition()
         try {
             windowManager.addView(container, lp)
         } catch (_: Throwable) {
+        }
+    }
+
+    private fun applyIslandPosition() {
+        val lp = islandParams ?: return
+        var cutoutTopY = dp(6)
+        var cutoutCenterOffsetX = 0
+        var statusBarH = dp(28)
+        val resId = resources.getIdentifier("status_bar_height", "dimen", "android")
+        if (resId > 0) {
+            statusBarH = resources.getDimensionPixelSize(resId)
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            try {
+                val metrics = windowManager.currentWindowMetrics
+                val cutout = metrics.windowInsets.displayCutout
+                val topRect = cutout?.boundingRectTop
+                if (topRect != null && !topRect.isEmpty) {
+                    cutoutTopY = (topRect.top - dp(2)).coerceAtLeast(dp(4))
+                    cutoutCenterOffsetX = topRect.centerX() - metrics.bounds.width() / 2
+                }
+            } catch (_: Throwable) {
+            }
+        }
+        if (islandBehindCamera) {
+            lp.x = cutoutCenterOffsetX
+            lp.y = cutoutTopY
+            lp.flags = lp.flags or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
+        } else {
+            lp.x = 0
+            lp.y = statusBarH + dp(6)
+            lp.flags = lp.flags and WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS.inv()
+        }
+        val r = islandRoot
+        if (r != null && r.isAttachedToWindow) {
+            try {
+                windowManager.updateViewLayout(r, lp)
+            } catch (_: Throwable) {
+            }
         }
     }
 

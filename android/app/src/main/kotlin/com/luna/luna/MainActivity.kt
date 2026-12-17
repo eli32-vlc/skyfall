@@ -67,12 +67,19 @@ class MainActivity : FlutterActivity() {
                 "getStatus" -> worker.execute {
                     val micGranted = checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) ==
                         PackageManager.PERMISSION_GRANTED
+                    val notifGranted = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) ==
+                            PackageManager.PERMISSION_GRANTED
+                    } else {
+                        true
+                    }
                     val status = LunaDaemonManager.getStatus()
                         .put("overlayPermission", Settings.canDrawOverlays(this))
                         .put("overlayRunning", LunaOverlayService.isRunning)
                         .put("isDefaultAssistant", LunaDaemonManager.isDefaultAssistant(this))
                         .put("powerButtonTrigger", LunaDaemonManager.isPowerButtonTriggerEnabled(this))
                         .put("micPermission", micGranted)
+                        .put("notificationPermission", notifGranted)
                     replyJson(result, status)
                 }
 
@@ -85,6 +92,24 @@ class MainActivity : FlutterActivity() {
                         requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), 4102)
                         result.success(mapOf("ok" to true, "granted" to false))
                     }
+                }
+
+                "requestNotificationPermission" -> {
+                    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+                        checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) ==
+                        PackageManager.PERMISSION_GRANTED
+                    ) {
+                        result.success(mapOf("ok" to true, "granted" to true))
+                    } else {
+                        requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 4103)
+                        result.success(mapOf("ok" to true, "granted" to false))
+                    }
+                }
+
+                "setIslandPosition" -> {
+                    val behindCamera = call.argument<Boolean>("behindCamera") ?: false
+                    LunaOverlayService.setIslandBehindCamera(this, behindCamera)
+                    result.success(true)
                 }
 
                 "setDefaultAssistant" -> worker.execute {
@@ -224,6 +249,17 @@ class MainActivity : FlutterActivity() {
         }
         list.sortBy { it["label"]?.lowercase() }
         return list
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray,
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        mainHandler.post {
+            eventSink?.success(mapOf("type" to "permissions_updated"))
+        }
     }
 
     private fun replyJson(result: MethodChannel.Result, json: JSONObject) {

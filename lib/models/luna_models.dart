@@ -69,6 +69,7 @@ class DaemonStatus {
   final bool isDefaultAssistant;
   final bool powerButtonTrigger;
   final bool micPermission;
+  final bool notificationPermission;
 
   const DaemonStatus({
     this.activeMode = 'none',
@@ -85,6 +86,7 @@ class DaemonStatus {
     this.isDefaultAssistant = false,
     this.powerButtonTrigger = false,
     this.micPermission = false,
+    this.notificationPermission = false,
   });
 
   factory DaemonStatus.fromMap(Map<dynamic, dynamic> map) => DaemonStatus(
@@ -102,6 +104,7 @@ class DaemonStatus {
         isDefaultAssistant: map['isDefaultAssistant'] as bool? ?? false,
         powerButtonTrigger: map['powerButtonTrigger'] as bool? ?? false,
         micPermission: map['micPermission'] as bool? ?? false,
+        notificationPermission: map['notificationPermission'] as bool? ?? false,
       );
 }
 
