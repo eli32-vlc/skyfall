@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import '../models/luna_models.dart';
 import '../models/automation.dart';
 import '../services/luna_bridge.dart';
+import '../services/jev.dart';
 import '../services/luna_storage.dart';
 import '../services/openai_agent.dart';
 
@@ -16,6 +17,7 @@ class LunaController extends ChangeNotifier {
 
   DaemonStatus status = const DaemonStatus();
   ApiConfig apiConfig = const ApiConfig();
+  JevConfig jev = const JevConfig();
   String preferredMode = 'shizuku';
   bool useBackground = true;
   bool fastMode = true;
@@ -50,6 +52,11 @@ class LunaController extends ChangeNotifier {
     fastMode = await storage.loadFastMode();
     autoSpeak = await bridge.autoSpeak();
     apiConfig = await storage.loadApiConfig();
+    try {
+      jev = await bridge.loadJev();
+    } catch (_) {
+      notice = 'Couldn’t load Jev. Enter its key again in Model.';
+    }
     preferredMode = await storage.loadPreferredMode();
     useBackground = await storage.loadUseBackground();
     allowAllApps = await storage.loadAllowAllApps();
@@ -394,6 +401,12 @@ class LunaController extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> saveJev(JevConfig value) async {
+    await bridge.saveJev(value);
+    jev = value;
+    notifyListeners();
+  }
+
   Future<void> saveApiConfig(ApiConfig cfg) async {
     apiConfig = cfg;
     await storage.saveApiConfig(cfg);
@@ -515,6 +528,7 @@ class LunaController extends ChangeNotifier {
         .runTask(
           initialRun: initial,
           scheduled: scheduled,
+          jevConfig: () => fastMode && jev.enabled ? jev : null,
           config: apiConfig,
           useBackgroundDisplay: !forceForeground && useBackground,
           fastMode: fastMode,
@@ -776,6 +790,8 @@ class LunaController extends ChangeNotifier {
   String _formatStepForUser(AgentStep step) {
     final detail = step.detail.trim();
     switch (step.action) {
+      case 'navigate':
+        return 'Jev · Finding $detail';
       case 'update_todo':
         return step.detail.isNotEmpty ? step.detail : 'Planning steps';
       case 'steer':

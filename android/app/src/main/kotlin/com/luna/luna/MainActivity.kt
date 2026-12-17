@@ -55,6 +55,7 @@ private class LunaRuntime(context: Context) : ContextWrapper(context) {
     var activity: MainActivity? = null
     val engine = FlutterEngine(context)
     private val automations = Automations(context)
+    private val jev = JevSettings(context)
     private val channelName = "com.luna.luna/bridge"
     private val eventChannelName = "com.luna.luna/events"
     private val worker = Executors.newCachedThreadPool()
@@ -105,6 +106,16 @@ private class LunaRuntime(context: Context) : ContextWrapper(context) {
 
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName).setMethodCallHandler { call, result ->
             when (call.method) {
+                "jevSettings" -> worker.execute {
+                    try {
+                        val config = call.argument<String>("config")
+                        if (config != null) jev.save(config)
+                        val saved = if (config == null) jev.read() else null
+                        mainHandler.post { result.success(saved) }
+                    } catch (_: Exception) {
+                        mainHandler.post { result.error("jev", "Unable to access Jev settings", null) }
+                    }
+                }
                 "automations" -> {
                     try {
                         result.success(automations.handle(call).toString())

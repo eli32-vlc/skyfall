@@ -3,6 +3,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../models/luna_models.dart';
 import '../../state/luna_controller.dart';
 import '../luna_theme.dart';
+import '../screens/jev_screen.dart';
 import '../widgets/luna_components.dart';
 
 class ModelTab extends StatefulWidget {
@@ -92,6 +93,20 @@ class _ModelTabState extends State<ModelTab> {
   Widget build(BuildContext context) {
     return LunaResponsiveBody(
       children: [
+        LunaSectionCard(
+          child: LunaSettingTile(
+            icon: LucideIcons.zap,
+            title: 'Jev',
+            subtitle: !widget.controller.jev.enabled
+                ? 'Optional decision model'
+                : widget.controller.fastMode ? widget.controller.jev.model : 'Fast mode is off',
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => JevScreen(controller: widget.controller)),
+            ),
+          ),
+        ),
+        const SizedBox(height: 14),
+        const LunaSectionLabel('Main LLM'),
         LunaSectionCard(
           padding: const EdgeInsets.all(16),
           child: Column(

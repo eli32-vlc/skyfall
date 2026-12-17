@@ -249,8 +249,8 @@ class SetupTab extends StatelessWidget {
               const Divider(indent: 56),
               LunaToggleTile(
                 icon: LucideIcons.zap,
-                title: 'Low-latency mode',
-                subtitle: 'Smaller frames and batched actions',
+                title: 'Fast mode',
+                subtitle: c.jev.enabled ? 'Jev navigation and smaller frames' : 'Smaller frames and batched actions',
                 value: c.fastMode,
                 onChanged: (v) => c.setFastMode(v),
               ),

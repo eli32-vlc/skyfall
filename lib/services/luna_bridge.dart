@@ -2,11 +2,21 @@ import 'dart:convert';
 
 import 'package:flutter/services.dart';
 import '../models/automation.dart';
+import 'jev.dart';
 import '../models/luna_models.dart';
 
 class LunaBridge {
   static const _channel = MethodChannel('com.luna.luna/bridge');
   static const _events = EventChannel('com.luna.luna/events');
+
+  Future<JevConfig> loadJev() async {
+    final json = await _channel.invokeMethod<String>('jevSettings');
+    return json == null ? const JevConfig() : JevConfig.decode(json);
+  }
+
+  Future<void> saveJev(JevConfig config) => _channel.invokeMethod<void>(
+    'jevSettings', {'config': config.apiKey.isEmpty ? '' : config.encode()},
+  );
 
   Stream<Map<dynamic, dynamic>> get events =>
       _events.receiveBroadcastStream().map((e) => e as Map<dynamic, dynamic>);

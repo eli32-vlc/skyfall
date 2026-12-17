@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 
 import '../models/luna_models.dart';
 import 'luna_bridge.dart';
+import 'jev.dart';
 
 class AgentCallbacks {
   final void Function(TaskRun run) onUpdate;
@@ -173,6 +174,7 @@ class OpenAiAgent {
   Future<TaskRun> runTask({
     required TaskRun initialRun,
     bool scheduled = false,
+    JevConfig? Function()? jevConfig,
     required ApiConfig config,
     required bool useBackgroundDisplay,
     required bool fastMode,
@@ -248,6 +250,8 @@ class OpenAiAgent {
     int nextSummary = 20;
     final revisions = <String>[];
     int stepNum = 0;
+    String? jevTarget;
+    var jevUnavailable = false;
     bool usingBackgroundApp = false;
     bool reportOnly = false;
     TaskRun progressReport([String? report]) => run.copyWith(
@@ -258,6 +262,7 @@ class OpenAiAgent {
 
     execution:
     while (!_stopped) {
+      if (_paused || _steerQueue.isNotEmpty) jevTarget = null;
       if (_paused) {
         _resumeCompleter ??= Completer<void>();
         emit(run.copyWith(status: _manualControl ? 'manual' : 'paused'));
@@ -341,6 +346,7 @@ class OpenAiAgent {
 
       // Always fetch the accessibility tree on display 0 for exact [cx, cy] grounding
       String uiSummary = '';
+      final controls = <Map>[];
       if (captureDisplayId == 0) {
         try {
           final ui = await bridge.dumpUi(0).timeout(const Duration(seconds: 3));
@@ -357,6 +363,22 @@ class OpenAiAgent {
                     if (m['clickable'] == true) 'click',
                     if (m['editable'] == true) 'edit',
                   ].join(',');
+                  final x = m['cx'], y = m['cy'];
+                  if (flags.isNotEmpty &&
+                      label is String &&
+                      label.trim().isNotEmpty &&
+                      x is num &&
+                      x >= 0 &&
+                      x < srcW &&
+                      y is num &&
+                      y >= 0 &&
+                      y < srcH) {
+                    controls.add({
+                      'label': _truncate(label, 100),
+                      'cx': x,
+                      'cy': y,
+                    });
+                  }
                   return '$label[${m['cx']},${m['cy']}${flags.isNotEmpty ? '|$flags' : ''}]';
                 })
                 .join('; ');
@@ -366,9 +388,87 @@ class OpenAiAgent {
 
       if (_stopped || _interruptCurrentRequest) continue;
       Map<String, dynamic>? plan;
+      final jev = fastMode && !jevUnavailable && !reportOnly
+          ? jevConfig?.call()
+          : null;
+      final canDelegate =
+          jev != null &&
+          jev.enabled &&
+          (controls.isNotEmpty || (jev.images && jpegB64.isNotEmpty));
+      if (jevTarget != null) {
+        final target = jevTarget;
+        jevTarget = null;
+        if (canDelegate) {
+          try {
+            final choice = await Jev(jev, _client).navigate(
+              target: target,
+              controls: controls,
+              jpeg: jpegB64,
+              width: srcW,
+              height: srcH,
+            );
+            if (_stopped || _interruptCurrentRequest) continue;
+            if (choice != null && jevConfig?.call() == jev) {
+              if (choice['nodeLabel'] != null) {
+                final current = await bridge
+                    .dumpUi(captureDisplayId)
+                    .timeout(const Duration(seconds: 3));
+                final nodes = current['nodes'] as List? ?? const [];
+                final stillVisible = nodes.whereType<Map>().any((node) {
+                  final text = node['text']?.toString() ?? '';
+                  final label = text.isEmpty
+                      ? node['desc']?.toString() ?? ''
+                      : text;
+                  return (node['clickable'] == true ||
+                          node['editable'] == true) &&
+                      node['cx'] == choice['x'] &&
+                      node['cy'] == choice['y'] &&
+                      _truncate(label, 100) == choice['nodeLabel'];
+                });
+                if (!stillVisible) {
+                  history.add('Jev target moved. Recheck the current view.');
+                  continue;
+                }
+              } else if (choice['action'] != 'wait') {
+                final fresh = await bridge.captureFrame(
+                  captureDisplayId,
+                  quality: 62,
+                  maxWidth: 540,
+                  grid: true,
+                );
+                if (jpegB64.isEmpty ||
+                    fresh['ok'] != true ||
+                    fresh['jpegBase64'] != jpegB64) {
+                  history.add(
+                    'Screen changed before Jev acted. Recheck the current view.',
+                  );
+                  continue;
+                }
+              }
+              if (jevConfig?.call() == jev) {
+                plan = choice;
+                if (choice['action'] != 'click') jevTarget = target;
+              }
+            }
+          } catch (_) {
+            if (_stopped || _interruptCurrentRequest) continue;
+            jevUnavailable = true;
+          }
+        }
+        if (plan == null) {
+          history.add(
+            'Jev returned control without acting. Use the regular tools and verify the screen.',
+          );
+        }
+      }
+      if (_stopped || _interruptCurrentRequest) continue;
       Object? lastApiError;
       final maxApiRetries = reportOnly ? 1 : 40;
-      for (int attempt = 1; attempt <= maxApiRetries; attempt++) {
+      for (
+        int attempt = 1;
+        plan == null && attempt <= maxApiRetries;
+        attempt++
+      ) {
         if (_stopped || _interruptCurrentRequest) break;
         try {
           plan = await _callModel(
@@ -378,6 +478,7 @@ class OpenAiAgent {
             taskSummary: taskSummary,
             revisions: revisions,
             reportOnly: reportOnly,
+            canDelegate: canDelegate && !jevUnavailable,
             screenW: srcW,
             screenH: srcH,
             jpegBase64: jpegB64,
@@ -527,6 +628,31 @@ class OpenAiAgent {
         stepNum++;
 
         switch (type) {
+          case 'navigate':
+            final target = act['target'];
+            if (!canDelegate ||
+                target is! String ||
+                target.trim().isEmpty ||
+                target.length > 180) {
+              history.add(
+                'Navigation delegation unavailable. Use regular tools.',
+              );
+              break;
+            }
+            jevTarget = target.trim();
+            history.add(
+              'Delegated navigation to Jev: $jevTarget. Verify after tap.',
+            );
+            steps.add(
+              AgentStep(
+                index: stepNum,
+                action: 'navigate',
+                detail: jevTarget,
+                timestamp: DateTime.now(),
+              ),
+            );
+            emit(run.copyWith(steps: List.of(steps)));
+            continue execution;
           case 'update_todo':
             final rawItems = act['items'] as List<dynamic>? ?? const [];
             final nextTodos = <Map<String, String>>[];
@@ -858,6 +984,7 @@ class OpenAiAgent {
     required String taskSummary,
     required List<String> revisions,
     required bool reportOnly,
+    required bool canDelegate,
     required int screenW,
     required int screenH,
     required String jpegBase64,
@@ -916,6 +1043,13 @@ class OpenAiAgent {
       )
       ..writeln('- {"action":"done","result":"concise final answer"}');
 
+    if (canDelegate) {
+      sysPrompt.writeln(
+        'Fast mode: prefer navigate(target) to find and tap one ordinary navigation control. '
+        'Give Jev only the control label, never user data or the entire goal. '
+        'It can scroll or wait. Verify its result. Never delegate changes, submissions, approvals, or sensitive actions.',
+      );
+    }
     if (memories.isNotEmpty) {
       sysPrompt.writeln('User memory: ${memories.join(" | ")}');
     }
@@ -994,7 +1128,19 @@ class OpenAiAgent {
     final payload = <String, dynamic>{
       'model': config.effectiveVisionModel,
       'temperature': 0.1,
-      if (!reportOnly) 'tools': _toolDefinitions,
+      if (!reportOnly)
+        'tools': [
+          ..._toolDefinitions,
+          if (canDelegate)
+            _tool(
+              'navigate',
+              'Delegate finding and tapping one navigation control to Jev.',
+              {
+                'target': {'type': 'string', 'maxLength': 180},
+              },
+              ['target'],
+            ),
+        ],
       if (!reportOnly) 'tool_choice': 'auto',
       'messages': [
         {'role': 'system', 'content': sysPrompt.toString()},
