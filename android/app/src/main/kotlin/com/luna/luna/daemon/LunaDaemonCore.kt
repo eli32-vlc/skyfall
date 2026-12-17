@@ -328,6 +328,25 @@ class LunaDaemonCore(
         }
     }
 
+    private fun hideVirtualKeyboard(displayId: Int): Boolean {
+        if (displayId <= 0 || Build.VERSION.SDK_INT < 31) return false
+        return try {
+            val wm = Class.forName("android.view.WindowManagerGlobal")
+                .getMethod("getWindowManagerService").invoke(null)
+            val api = Class.forName("android.view.IWindowManager")
+            val hide = android.view.WindowManager::class.java.getField("DISPLAY_IME_POLICY_HIDE").getInt(null)
+            val get = api.getMethod("getDisplayImePolicy", Integer.TYPE)
+            if (get.invoke(wm, displayId) != hide) {
+                api.getMethod("setDisplayImePolicy", Integer.TYPE, Integer.TYPE).invoke(wm, displayId, hide)
+            }
+            get.invoke(wm, displayId) == hide
+        } catch (_: ReflectiveOperationException) {
+            false
+        } catch (_: SecurityException) {
+            false
+        }
+    }
+
     private fun createVirtualDisplay(width: Int, height: Int, dpi: Int): JSONObject {
         bypassHiddenApis()
         val existing = virtualDisplay
@@ -340,6 +359,7 @@ class LunaDaemonCore(
                 .put("dpi", dpi)
                 .put("flags", virtualFlagsUsed)
                 .put("trusted", (virtualFlagsUsed and (1 shl 10)) != 0)
+                .put("imeHidden", hideVirtualKeyboard(virtualDisplayId))
                 .put("reused", true)
         }
         destroyVirtualDisplay()
@@ -397,28 +417,27 @@ class LunaDaemonCore(
         val dm = dmCtor.newInstance(fakeCtx)
 
         val flagPublic = 1 shl 0
-        val flagPresentation = 1 shl 1
         val flagOwnContentOnly = 1 shl 3
         val flagSupportsTouch = 1 shl 6
         val flagRotatesWithContent = 1 shl 7
         val flagDestroyOnRemoval = 1 shl 8
-        val flagShowSystemDecor = 1 shl 9
         val flagTrusted = 1 shl 10
-        val flagOwnDisplayGroup = 1 shl 11
         val flagAlwaysUnlocked = 1 shl 12
         val flagOwnFocus = 1 shl 14
+        val noFocusSteal = runCatching {
+            DisplayManager::class.java.getField("VIRTUAL_DISPLAY_FLAG_STEAL_TOP_FOCUS_DISABLED").getInt(null)
+        }.getOrDefault(0)
+        val interactive = flagPublic or flagOwnContentOnly or flagSupportsTouch or
+            flagRotatesWithContent or flagDestroyOnRemoval or flagTrusted or flagAlwaysUnlocked or flagOwnFocus
 
-        val flagCandidates = intArrayOf(
-            // Interactive trusted virtual display: NO flagPresentation, NO flagShowSystemDecor, NO flagOwnDisplayGroup
-            // (those cause OEM ROMs to show a blank SecondaryDisplayLauncher or unpowered display group)
-            flagPublic or flagOwnContentOnly or flagSupportsTouch or
-                flagRotatesWithContent or flagDestroyOnRemoval or
-                flagTrusted or flagAlwaysUnlocked or flagOwnFocus,
+        val flagCandidates = listOf(
+            interactive or noFocusSteal,
+            interactive,
             flagPublic or flagOwnContentOnly or flagSupportsTouch or
                 flagDestroyOnRemoval or flagTrusted,
             flagPublic or flagOwnContentOnly or flagSupportsTouch,
             flagPublic or flagOwnContentOnly,
-        )
+        ).distinct()
 
         var created: VirtualDisplay? = null
         var lastError: String? = null
@@ -489,6 +508,7 @@ class LunaDaemonCore(
             .put("dpi", dpi)
             .put("flags", chosenFlags)
             .put("trusted", (chosenFlags and flagTrusted) != 0)
+            .put("imeHidden", hideVirtualKeyboard(virtualDisplayId))
     }
 
     private fun destroyVirtualDisplay() {
