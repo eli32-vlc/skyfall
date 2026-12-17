@@ -3,6 +3,7 @@ package com.luna.luna.daemon
 import android.accessibilityservice.AccessibilityServiceInfo
 import android.app.UiAutomation
 import android.graphics.Rect
+import android.graphics.Region
 import android.os.Build
 import android.os.Bundle
 import android.os.Looper
@@ -15,7 +16,13 @@ import org.json.JSONObject
 import java.security.MessageDigest
 
 internal object DisplayNodes {
-    private fun applicationWindow(automation: UiAutomation, displayId: Int): Pair<AccessibilityWindowInfo, AccessibilityNodeInfo>? {
+    private data class AppWindow(
+        val window: AccessibilityWindowInfo,
+        val root: AccessibilityNodeInfo,
+        val covered: Region,
+    )
+
+    private fun applicationWindow(automation: UiAutomation, displayId: Int): AppWindow? {
         // Window tracking starts asynchronously after FLAG_RETRIEVE_INTERACTIVE_WINDOWS.
         val deadline = SystemClock.uptimeMillis() + 600
         while (true) {
@@ -26,7 +33,18 @@ internal object DisplayNodes {
             }
             val top = windows.filter { it.type == AccessibilityWindowInfo.TYPE_APPLICATION }
                 .maxByOrNull { it.layer }
-            top?.root?.let { return top to it }
+            top?.root?.let { root ->
+                val covered = Region()
+                for (other in windows) {
+                    if (other.layer <= top.layer) continue
+                    if (Build.VERSION.SDK_INT >= 30) {
+                        covered.op(Region().also { other.getRegionInScreen(it) }, Region.Op.UNION)
+                    } else {
+                        covered.union(Rect().also { other.getBoundsInScreen(it) })
+                    }
+                }
+                return AppWindow(top, root, covered)
+            }
             if (SystemClock.uptimeMillis() >= deadline) return null
             SystemClock.sleep(35)
         }
@@ -85,7 +103,7 @@ internal object DisplayNodes {
             info.flags = info.flags or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS or
                 AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS
             automation.serviceInfo = info
-            val (window, root) = applicationWindow(automation, displayId) ?: return null
+            val (window, root, covered) = applicationWindow(automation, displayId) ?: return null
             val visible = Rect().also { window.getBoundsInScreen(it) }
             // Android reassigns window IDs on reconnect, even for the same activity.
             val windowKey = listOf(root.packageName, window.title, visible.flattenToString()).joinToString("|")
@@ -101,7 +119,7 @@ internal object DisplayNodes {
                     ?: if (node.isClickable || editable) node.viewIdResourceName?.substringAfterLast('/') else null
                 if (node.isVisibleToUser && (!label.isNullOrBlank() || editable)) {
                     val bounds = Rect().also { node.getBoundsInScreen(it) }
-                    if (bounds.intersect(visible)) {
+                    if (bounds.intersect(visible) && !covered.contains(bounds.centerX(), bounds.centerY())) {
                         val key = fieldKey(displayId, windowKey, path, node)
                         if (key != null) {
                             focused.add(FocusedField(node) { fieldKey(displayId, windowKey, path, node) })
