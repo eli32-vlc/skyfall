@@ -624,9 +624,107 @@ class LunaOverlayService : Service() {
         sheet.addView(subtitle)
         statusSubtitle = subtitle
 
-        // Preview now lives in the top Dynamic Island pill instead of the bottom tray
-        previewWrapper = null
-        previewImage = null
+        // Sleek centered 9:16 portrait live background screen inside the floating box
+        val pvHolder = FrameLayout(this).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ).apply {
+                bottomMargin = dp(10)
+            }
+            visibility = View.GONE
+        }
+
+        val pvFrame = FrameLayout(this).apply {
+            layoutParams = FrameLayout.LayoutParams(dp(186), dp(330), Gravity.CENTER_HORIZONTAL)
+            background = roundRect(Color.parseColor("#0B0F0E"), dp(18), Color.parseColor("#DCE4E1"), dp(1))
+            clipToOutline = true
+            outlineProvider = object : ViewOutlineProvider() {
+                override fun getOutline(view: View, outline: Outline) {
+                    outline.setRoundRect(0, 0, view.width, view.height, dp(18).toFloat())
+                }
+            }
+            elevation = dp(4).toFloat()
+        }
+
+        val pvImg = ImageView(this).apply {
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT,
+            )
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            setBackgroundColor(Color.parseColor("#0B0F0E"))
+            var touchDownX = 0f
+            var touchDownY = 0f
+            var touchDownTime = 0L
+            setOnTouchListener { v, event ->
+                val targetId = currentDisplayId
+                if (targetId <= 0) return@setOnTouchListener false
+                when (event.action) {
+                    MotionEvent.ACTION_DOWN -> {
+                        touchDownX = event.x
+                        touchDownY = event.y
+                        touchDownTime = System.currentTimeMillis()
+                        true
+                    }
+                    MotionEvent.ACTION_UP -> {
+                        val dx = event.x - touchDownX
+                        val dy = event.y - touchDownY
+                        val dist = kotlin.math.hypot(dx.toDouble(), dy.toDouble())
+                        val dur = (System.currentTimeMillis() - touchDownTime).coerceIn(80L, 900L)
+                        val p1 = mapPreviewPoint(v, touchDownX, touchDownY)
+                        if (dist > dp(16)) {
+                            val p2 = mapPreviewPoint(v, event.x, event.y)
+                            emitEvent(
+                                mapOf(
+                                    "type" to "preview_swipe",
+                                    "displayId" to targetId,
+                                    "x1" to p1.first,
+                                    "y1" to p1.second,
+                                    "x2" to p2.first,
+                                    "y2" to p2.second,
+                                    "durationMs" to dur.toInt(),
+                                ),
+                            )
+                        } else {
+                            emitEvent(
+                                mapOf(
+                                    "type" to "preview_tap",
+                                    "displayId" to targetId,
+                                    "x" to p1.first,
+                                    "y" to p1.second,
+                                ),
+                            )
+                        }
+                        true
+                    }
+                    else -> true
+                }
+            }
+        }
+
+        val openMainBtn = FrameLayout(this).apply {
+            layoutParams = FrameLayout.LayoutParams(dp(30), dp(30), Gravity.TOP or Gravity.END).apply {
+                topMargin = dp(8)
+                marginEnd = dp(8)
+            }
+            background = roundRect(Color.parseColor("#B3000000"), dp(99))
+            addView(
+                LucideIconView(this@LunaOverlayService, "arrow-up-right", Color.WHITE, 2.0f).apply {
+                    layoutParams = FrameLayout.LayoutParams(dp(15), dp(15), Gravity.CENTER)
+                },
+            )
+            setOnClickListener {
+                emitEvent(mapOf("type" to "open_app"))
+            }
+        }
+
+        pvFrame.addView(pvImg)
+        pvFrame.addView(openMainBtn)
+        pvHolder.addView(pvFrame)
+        sheet.addView(pvHolder)
+        previewWrapper = pvHolder
+        previewImage = pvImg
         takeOverBadge = null
 
         // Active monochrome controls (ONLY when running/paused or preview active)
@@ -1520,9 +1618,12 @@ class LunaOverlayService : Service() {
 
     private fun refreshUi() {
         val isActiveTask = currentStatus == "running" || currentStatus == "paused" || currentStatus == "confirm"
-        val showIsland = currentDisplayId > 0 && (isActiveTask || hasPreviewFrame)
+        val showPreview = hasPreviewFrame && currentDisplayId > 0
         val cleanStep = currentStep.trim()
         val showSubtitle = cleanStep.isNotEmpty() && !cleanStep.equals("Ready", ignoreCase = true)
+
+        // No top pill — live background screen lives cleanly inside the floating box
+        islandRoot?.visibility = View.GONE
 
         if (expanded) {
             rootView?.visibility = View.VISIBLE
@@ -1530,30 +1631,13 @@ class LunaOverlayService : Service() {
             sheetContainer?.visibility = View.VISIBLE
         } else {
             sheetContainer?.visibility = View.GONE
-            capsuleContainer?.visibility = if (isActiveTask && !showIsland) View.VISIBLE else View.GONE
-            rootView?.visibility = if (isActiveTask && !showIsland) View.VISIBLE else View.GONE
+            capsuleContainer?.visibility = View.GONE
+            rootView?.visibility = View.GONE
         }
 
-        islandRoot?.visibility = if (showIsland) View.VISIBLE else View.GONE
-        if (!showIsland && islandExpanded) {
-            islandExpanded = false
-            islandCompactView?.visibility = View.VISIBLE
-            islandExpandedView?.visibility = View.GONE
-        }
-        islandStatusText?.text = when {
-            showSubtitle -> cleanStep
-            currentTitle.isNotBlank() && currentTitle != "Luna" -> currentTitle
-            else -> "Running in background"
-        }
+        previewWrapper?.visibility = if (showPreview) View.VISIBLE else View.GONE
 
-        capsuleLabel?.text = when (currentStatus) {
-            "running" -> currentStep.ifEmpty { "Luna" }
-            "paused" -> "Paused"
-            "confirm" -> "Confirm needed"
-            else -> "Luna"
-        }
-
-        val showHeader = isActiveTask || showSubtitle
+        val showHeader = isActiveTask || showSubtitle || showPreview
         headerRow?.visibility = if (showHeader) View.VISIBLE else View.GONE
         inlineCloseBtn?.visibility = if (showHeader) View.GONE else View.VISIBLE
         headerTitle?.text = if (isActiveTask && currentTitle.isNotBlank()) currentTitle else "Luna"
@@ -1583,7 +1667,7 @@ class LunaOverlayService : Service() {
                 "capture_frame",
                 JSONObject()
                     .put("displayId", displayId)
-                    .put("quality", 62)
+                    .put("quality", 66)
                     .put("maxWidth", 420),
             )
             if (!res.optBoolean("ok", false)) return@execute
@@ -1596,8 +1680,7 @@ class LunaOverlayService : Service() {
             mainHandler.post {
                 val firstFrame = !hasPreviewFrame
                 hasPreviewFrame = true
-                islandThumbImage?.setImageBitmap(bmp)
-                islandScreenImage?.setImageBitmap(bmp)
+                previewImage?.setImageBitmap(bmp)
                 if (firstFrame) refreshUi()
             }
         }
