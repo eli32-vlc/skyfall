@@ -408,14 +408,14 @@ class LunaDaemonCore(
         val flagOwnFocus = 1 shl 14
 
         val flagCandidates = intArrayOf(
-            flagPublic or flagPresentation or flagOwnContentOnly or flagSupportsTouch or
-                flagRotatesWithContent or flagDestroyOnRemoval or flagShowSystemDecor or
-                flagTrusted or flagOwnDisplayGroup or flagAlwaysUnlocked or flagOwnFocus,
-            flagPublic or flagOwnContentOnly or flagSupportsTouch or flagDestroyOnRemoval or
-                flagShowSystemDecor or flagTrusted or flagAlwaysUnlocked or flagOwnFocus,
-            flagPublic or flagOwnContentOnly or flagSupportsTouch or flagDestroyOnRemoval or
-                flagTrusted,
-            flagPublic or flagPresentation or flagOwnContentOnly or flagSupportsTouch,
+            // Interactive trusted virtual display: NO flagPresentation, NO flagShowSystemDecor, NO flagOwnDisplayGroup
+            // (those cause OEM ROMs to show a blank SecondaryDisplayLauncher or unpowered display group)
+            flagPublic or flagOwnContentOnly or flagSupportsTouch or
+                flagRotatesWithContent or flagDestroyOnRemoval or
+                flagTrusted or flagAlwaysUnlocked or flagOwnFocus,
+            flagPublic or flagOwnContentOnly or flagSupportsTouch or
+                flagDestroyOnRemoval or flagTrusted,
+            flagPublic or flagOwnContentOnly or flagSupportsTouch,
             flagPublic or flagOwnContentOnly,
         )
 
@@ -519,22 +519,49 @@ class LunaDaemonCore(
     }
 
     private fun launchApp(packageName: String, displayId: Int): JSONObject {
+        var targetId = displayId
+        if (targetId > 0 && (virtualDisplay == null || targetId != virtualDisplayId)) {
+            val created = createVirtualDisplay(720, 1280, 320)
+            if (created.optBoolean("ok", false)) {
+                targetId = created.optInt("displayId", targetId)
+            }
+        }
+
         val resolve = runShell("cmd package resolve-activity --brief -c android.intent.category.LAUNCHER $packageName")
         val component = resolve.stdout
             .lines()
             .map { it.trim() }
             .lastOrNull { it.contains("/") && !it.startsWith("priority=") }
 
-        val cmd = if (component != null) {
-            "am start --display $displayId -f 0x10008000 -n $component"
-        } else {
-            "am start --display $displayId -a android.intent.action.MAIN -c android.intent.category.LAUNCHER $packageName"
+        fun buildStartCmd(forceStop: Boolean): String {
+            val stopFlag = if (forceStop) "-S " else ""
+            // FLAG_ACTIVITY_NEW_TASK | FLAG_ACTIVITY_MULTIPLE_TASK | FLAG_ACTIVITY_CLEAR_TASK = 0x18008000
+            return if (component != null) {
+                "am start --user 0 --display $targetId --windowingMode 1 ${stopFlag}-f 0x18008000 -n $component"
+            } else {
+                "am start --user 0 --display $targetId --windowingMode 1 ${stopFlag}-a android.intent.action.MAIN -c android.intent.category.LAUNCHER $packageName"
+            }
         }
-        val res = runShell(cmd)
+
+        var res = runShell(buildStartCmd(forceStop = false))
+        // If the app was already open on Display 0 and Android refused to move it, relaunch cleanly on targetId
+        if (targetId > 0 && (res.stdout.contains("Warning: Activity not started") || res.exitCode != 0)) {
+            res = runShell(buildStartCmd(forceStop = true))
+        }
+        // Fallback without --windowingMode on older ROMs if rejected
+        if (res.exitCode != 0 && (res.stderr.contains("windowingMode") || res.stdout.contains("windowingMode"))) {
+            val fallback = if (component != null) {
+                "am start --user 0 --display $targetId -S -f 0x10008000 -n $component"
+            } else {
+                "am start --user 0 --display $targetId -S -a android.intent.action.MAIN -c android.intent.category.LAUNCHER $packageName"
+            }
+            res = runShell(fallback)
+        }
+
         val ok = res.exitCode == 0 && !res.stderr.contains("Error:") && !res.stdout.contains("Error:")
         return JSONObject()
             .put("ok", ok)
-            .put("displayId", displayId)
+            .put("displayId", targetId)
             .put("component", component ?: packageName)
             .put("stdout", res.stdout.trim())
             .put("stderr", res.stderr.trim())
