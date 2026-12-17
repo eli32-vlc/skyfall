@@ -1038,17 +1038,44 @@ class LunaOverlayService : Service() {
             WindowManager.LayoutParams.TYPE_PHONE
         }
 
+        // Read real front camera DisplayCutout bounds (API 30+) so the OLED black pill wraps the lens
+        var cutoutTopY = dp(6)
+        var cutoutCenterOffsetX = 0
+        var cutoutWidthPx = 0
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            try {
+                val metrics = windowManager.currentWindowMetrics
+                val cutout = metrics.windowInsets.displayCutout
+                val topRect = cutout?.boundingRectTop
+                if (topRect != null && !topRect.isEmpty) {
+                    cutoutTopY = (topRect.top - dp(2)).coerceAtLeast(dp(4))
+                    val screenCenterX = metrics.bounds.width() / 2
+                    cutoutCenterOffsetX = topRect.centerX() - screenCenterX
+                    cutoutWidthPx = topRect.width().coerceIn(dp(22), dp(64))
+                }
+            } catch (_: Throwable) {
+            }
+        }
+
         val lp = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.WRAP_CONTENT,
             overlayType,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
             PixelFormat.TRANSLUCENT,
         ).apply {
             gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
-            x = 0
-            y = dp(10)
+            x = cutoutCenterOffsetX
+            y = cutoutTopY
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            }
         }
         islandParams = lp
 
@@ -1058,15 +1085,15 @@ class LunaOverlayService : Service() {
             clipToPadding = false
         }
 
-        // Compact Dynamic Island pill: ONLY live background mini-screen + 1-line status
+        // Compact Dynamic Island pill: pure #000000 OLED black wrapping the camera punch-hole
         val compact = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(8), dp(6), dp(14), dp(6))
+            setPadding(dp(8), dp(5), dp(12), dp(5))
             background = roundRect(
-                Color.parseColor("#F20E1312"),
+                Color.BLACK,
                 dp(99),
-                Color.parseColor("#2A3F3B"),
+                Color.parseColor("#1A1F1E"),
                 dp(1),
             )
             elevation = dp(10).toFloat()
@@ -1086,14 +1113,14 @@ class LunaOverlayService : Service() {
         }
 
         val thumbFrame = FrameLayout(this).apply {
-            layoutParams = LinearLayout.LayoutParams(dp(24), dp(34)).apply {
-                marginEnd = dp(9)
+            layoutParams = LinearLayout.LayoutParams(dp(22), dp(30)).apply {
+                marginEnd = if (cutoutWidthPx > 0) dp(6) else dp(9)
             }
-            background = roundRect(Color.parseColor("#1C2624"), dp(7))
+            background = roundRect(Color.parseColor("#151918"), dp(6))
             clipToOutline = true
             outlineProvider = object : ViewOutlineProvider() {
                 override fun getOutline(view: View, outline: Outline) {
-                    outline.setRoundRect(0, 0, view.width, view.height, dp(7).toFloat())
+                    outline.setRoundRect(0, 0, view.width, view.height, dp(6).toFloat())
                 }
             }
         }
@@ -1109,27 +1136,35 @@ class LunaOverlayService : Service() {
         val statusTxt = TextView(this).apply {
             text = "Background"
             setTextColor(Color.WHITE)
-            textSize = 12.5f
+            textSize = 12f
             maxLines = 1
-            maxWidth = dp(168)
+            maxWidth = dp(148)
             ellipsize = TextUtils.TruncateAt.END
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
         }
 
         compact.addView(thumbFrame)
+        if (cutoutWidthPx > 0) {
+            // Reserve space directly over the physical front camera lens so thumbnail & status flank it
+            compact.addView(
+                View(this).apply {
+                    layoutParams = LinearLayout.LayoutParams(cutoutWidthPx + dp(8), dp(26))
+                },
+            )
+        }
         compact.addView(statusTxt)
         islandCompactView = compact
         islandThumbImage = thumbImg
         islandStatusText = statusTxt
 
-        // Expanded Dynamic Island: clean 9:16 portrait live screen ONLY (zero letterboxing)
+        // Expanded Dynamic Island: pure OLED black shell morphing out of the camera cutout
         val expandedShell = FrameLayout(this).apply {
             layoutParams = FrameLayout.LayoutParams(dp(208), dp(364))
             setPadding(dp(6), dp(6), dp(6), dp(6))
             background = roundRect(
-                Color.parseColor("#F50E1312"),
+                Color.BLACK,
                 dp(26),
-                Color.parseColor("#2A3F3B"),
+                Color.parseColor("#1A1F1E"),
                 dp(1),
             )
             elevation = dp(16).toFloat()
