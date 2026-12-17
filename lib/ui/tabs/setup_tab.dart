@@ -205,14 +205,17 @@ class SetupTab extends StatelessWidget {
                             ),
                           )
                         : null,
-                    trailing: Text(
-                      c.history[i].status == 'done'
-                          ? 'Done'
-                          : c.history[i].status,
-                      style: const TextStyle(
-                        fontSize: 12,
-                        color: LunaColors.muted,
-                      ),
+                    trailing: LunaStatusPill(
+                      label: switch (c.history[i].status) {
+                        'done' => 'Done',
+                        'stopped' => 'Stopped',
+                        'error' => 'Failed',
+                        'running' => 'Running',
+                        'paused' => 'Paused',
+                        _ => c.history[i].status,
+                      },
+                      active: c.history[i].status == 'done' ||
+                          c.history[i].status == 'running',
                     ),
                   ),
                 ],

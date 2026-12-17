@@ -365,6 +365,8 @@ class LunaOverlayService : Service() {
     private var sheetContainer: View? = null
     private var headerRow: LinearLayout? = null
     private var headerTitle: TextView? = null
+    private var statusBadgeContainer: LinearLayout? = null
+    private var statusBadgeDot: View? = null
     private var statusSubtitle: TextView? = null
     private var inlineCloseBtn: View? = null
 
@@ -606,13 +608,12 @@ class LunaOverlayService : Service() {
         headerRow = header
         headerTitle = hTitle
 
-        // Status / response text
-        val subtitle = TextView(this).apply {
-            setTextColor(Color.parseColor("#52525B"))
-            textSize = 13f
-            maxLines = 4
-            ellipsize = TextUtils.TruncateAt.END
-            setLineSpacing(dp(2).toFloat(), 1f)
+        // Visible Material 3 tonal status badge element (never tiny loose text)
+        val statusBadge = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(12), dp(9), dp(14), dp(9))
+            background = roundRect(Color.parseColor("#E6F4F1"), dp(12))
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT,
@@ -621,7 +622,26 @@ class LunaOverlayService : Service() {
             }
             visibility = View.GONE
         }
-        sheet.addView(subtitle)
+        val statusDot = View(this).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(8), dp(8)).apply {
+                marginEnd = dp(9)
+            }
+            background = roundRect(Color.parseColor("#0F766E"), dp(99))
+        }
+        val subtitle = TextView(this).apply {
+            setTextColor(Color.parseColor("#0B3D38"))
+            textSize = 14f
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            maxLines = 4
+            ellipsize = TextUtils.TruncateAt.END
+            setLineSpacing(dp(2).toFloat(), 1f)
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        statusBadge.addView(statusDot)
+        statusBadge.addView(subtitle)
+        sheet.addView(statusBadge)
+        statusBadgeContainer = statusBadge
+        statusBadgeDot = statusDot
         statusSubtitle = subtitle
 
         // Sleek centered 9:16 portrait live background screen inside the floating box
@@ -1642,8 +1662,25 @@ class LunaOverlayService : Service() {
         inlineCloseBtn?.visibility = if (showHeader) View.GONE else View.VISIBLE
         headerTitle?.text = if (isActiveTask && currentTitle.isNotBlank()) currentTitle else "Luna"
 
-        statusSubtitle?.visibility = if (showSubtitle) View.VISIBLE else View.GONE
-        statusSubtitle?.text = cleanStep
+        statusBadgeContainer?.visibility = if (showSubtitle) View.VISIBLE else View.GONE
+        if (showSubtitle) {
+            val formattedStep = when {
+                cleanStep.equals("stopped", ignoreCase = true) -> "Stopped"
+                cleanStep.equals("done", ignoreCase = true) -> "Done"
+                cleanStep.equals("paused", ignoreCase = true) -> "Paused"
+                else -> cleanStep.replaceFirstChar { it.uppercase() }
+            }
+            val (bgHex, dotHex, textHex) = when (currentStatus) {
+                "error", "stopped" -> Triple("#FEE2E2", "#DC2626", "#991B1B")
+                "paused", "confirm" -> Triple("#FEF3C7", "#D97706", "#92400E")
+                "done" -> Triple("#DCFCE7", "#15803D", "#14532D")
+                else -> Triple("#E6F4F1", "#0F766E", "#0B3D38")
+            }
+            statusBadgeContainer?.background = roundRect(Color.parseColor(bgHex), dp(12))
+            statusBadgeDot?.background = roundRect(Color.parseColor(dotHex), dp(99))
+            statusSubtitle?.setTextColor(Color.parseColor(textHex))
+            statusSubtitle?.text = formattedStep
+        }
 
         activeActionsRow?.visibility = if (isActiveTask) View.VISIBLE else View.GONE
         pauseBtn?.visibility = if (isActiveTask) View.VISIBLE else View.GONE
