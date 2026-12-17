@@ -35,8 +35,8 @@ internal object DisplayNodes {
             val app = windows.filter { it.type == AccessibilityWindowInfo.TYPE_APPLICATION }
                 .maxWithOrNull(compareBy({ it.isFocused }, { it.layer }))
             val elapsed = SystemClock.uptimeMillis() - started
-            // A popup may be registered first. Allow its focused parent to appear.
-            app?.takeIf { it.isFocused || elapsed >= 180 }?.root?.let { root ->
+            // Window focus and title may arrive separately after connecting.
+            app?.takeIf { (it.isFocused && it.title != null) || elapsed >= 180 }?.root?.let { root ->
                 val covered = Region()
                 for (other in windows) {
                     if (other.layer <= app.layer) continue
@@ -112,10 +112,11 @@ internal object DisplayNodes {
             automation.serviceInfo = info
             val (window, root, covered) = applicationWindow(automation, displayId) ?: return null
             val visible = Rect().also { window.getBoundsInScreen(it) }
-            // Window IDs change and titles can be temporarily null on reconnect.
-            val windowKey = listOf(
-                root.packageName, root.className, root.viewIdResourceName, visible.flattenToString(),
-            ).joinToString("|")
+            // A replacement dialog can have identical controls and bounds.
+            val windowKey = JSONArray(listOf(
+                root.packageName?.toString(), root.className?.toString(), root.viewIdResourceName,
+                visible.flattenToString(), window.title?.toString(),
+            )).toString()
             val nodes = JSONArray()
             val focused = mutableListOf<FocusedField>()
             var remaining = 450
