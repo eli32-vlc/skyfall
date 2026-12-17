@@ -13,6 +13,7 @@ import com.luna.luna.voice.SpeechPlayer
 import com.luna.luna.voice.VoiceModels
 import com.luna.luna.voice.DictationActivity
 import com.luna.luna.assistant.LunaAssistActivity
+import com.luna.luna.MainActivity
 import android.app.PendingIntent
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
@@ -414,6 +415,7 @@ class LunaOverlayService : Service() {
             ACTION_START -> {
                 if (intent.getBooleanExtra("expand", false)) {
                     setBoxExpanded(true)
+                    mainHandler.post { MainActivity.ensureEngine(this) }
                 }
             }
             ACTION_STOP -> {
@@ -1437,13 +1439,7 @@ class LunaOverlayService : Service() {
                 synchronized(pendingEvents) {
                     pendingEvents.add(event)
                 }
-                try {
-                    val intent = Intent(this, com.luna.luna.MainActivity::class.java).apply {
-                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                    }
-                    startActivity(intent)
-                } catch (_: Throwable) {
-                }
+                MainActivity.ensureEngine(this)
             }
         }
     }

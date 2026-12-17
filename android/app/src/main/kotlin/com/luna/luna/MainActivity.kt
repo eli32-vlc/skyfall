@@ -28,12 +28,17 @@ private const val PICK_VOICE = 4104
 class MainActivity : FlutterActivity() {
     companion object {
         private var runtime: LunaRuntime? = null
+
+        fun ensureEngine(context: Context): FlutterEngine {
+            val app = runtime ?: LunaRuntime(context.applicationContext).also { runtime = it }
+            return app.engine
+        }
     }
 
     override fun provideFlutterEngine(context: Context): FlutterEngine {
-        val app = runtime ?: LunaRuntime(applicationContext).also { runtime = it }
-        app.activity = this
-        return app.engine
+        val engine = ensureEngine(context)
+        runtime?.activity = this
+        return engine
     }
 
     override fun shouldDestroyEngineWithHost() = false

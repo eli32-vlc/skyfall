@@ -1,6 +1,7 @@
 package com.luna.luna.assistant
 
 import android.content.Context
+import android.app.KeyguardManager
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
@@ -53,8 +54,12 @@ class LunaRecognitionService : RecognitionService() {
 }
 
 class LunaVoiceInteractionService : VoiceInteractionService() {
-    override fun onReady() {
-        super.onReady()
+    override fun onLaunchVoiceAssistFromKeyguard() {
+        LunaVoiceInteractionSession.triggerLunaOverlay(this)
+    }
+
+    override fun onShowSessionFailed(args: Bundle) {
+        LunaVoiceInteractionSession.triggerLunaOverlay(this)
     }
 }
 
@@ -79,7 +84,8 @@ class LunaVoiceInteractionSession(context: Context) : VoiceInteractionSession(co
 
     companion object {
         fun triggerLunaOverlay(context: Context) {
-            if (Settings.canDrawOverlays(context)) {
+            val locked = context.getSystemService(KeyguardManager::class.java).isKeyguardLocked
+            if (!locked && Settings.canDrawOverlays(context)) {
                 try {
                     val startIntent = Intent(context, LunaOverlayService::class.java).apply {
                         action = LunaOverlayService.ACTION_START
@@ -95,7 +101,7 @@ class LunaVoiceInteractionSession(context: Context) : VoiceInteractionSession(co
                     // Fallback through translucent LunaAssistActivity if OEM blocked direct background FGS start
                 }
             }
-            val target = if (context is LunaAssistActivity || !Settings.canDrawOverlays(context))
+            val target = if (context is LunaAssistActivity || (!locked && !Settings.canDrawOverlays(context)))
                 MainActivity::class.java else LunaAssistActivity::class.java
             val intent = Intent(context, target).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
@@ -106,7 +112,7 @@ class LunaVoiceInteractionSession(context: Context) : VoiceInteractionSession(co
                 val main = Intent(context, MainActivity::class.java).apply {
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
                 }
-                context.startActivity(main)
+                if (!locked) runCatching { context.startActivity(main) }
             }
         }
     }

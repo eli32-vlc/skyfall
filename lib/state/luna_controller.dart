@@ -43,6 +43,8 @@ class LunaController extends ChangeNotifier {
   bool speaking = false;
   String? voiceError;
   String? notice;
+  String? powerNotice;
+  bool settingPower = false;
 
   bool get needsOnboarding => !onboardingDone;
 
@@ -256,7 +258,7 @@ class LunaController extends ChangeNotifier {
     await refreshStatus();
   }
 
-  Future<void> activateShizuku() async {
+  Future<void> activateShizuku({bool reconnect = false}) async {
     if (busy) return;
     busy = true;
     notice = null;
@@ -270,15 +272,16 @@ class LunaController extends ChangeNotifier {
         return;
       }
       if (!status.shizukuPermission) {
-        await requestShizukuPermission();
+        if (!reconnect) await requestShizukuPermission();
         return;
       }
       final res = await bridge.startShizuku();
       if (res['ok'] != true) {
         notice = res['error']?.toString() ?? 'Shizuku activation failed';
       } else {
+        await storage.setDisconnected(false);
         await refreshStatus();
-        await _restorePersistentStateIfEmpty();
+        if (!reconnect) await _restorePersistentStateIfEmpty();
         await _ensureOverlayStarted();
       }
       await refreshStatus();
@@ -289,6 +292,7 @@ class LunaController extends ChangeNotifier {
   }
 
   Future<void> stopDaemon() async {
+    await storage.setDisconnected(true);
     await bridge.stopDaemon();
     await refreshStatus();
   }
@@ -304,16 +308,30 @@ class LunaController extends ChangeNotifier {
   }
 
   Future<void> setPowerButtonTrigger(bool enabled) async {
-    final res = await bridge.setPowerButtonTrigger(enabled);
-    if (res['ok'] == true) {
-      notice = enabled
-          ? 'Hold Power button to summon Luna'
-          : 'Power button restored';
-    } else {
-      notice =
-          res['error']?.toString() ?? 'Failed to update power button trigger';
+    if (settingPower) return;
+    settingPower = true;
+    powerNotice = null;
+    notifyListeners();
+    try {
+      await refreshStatus();
+      if (!status.connected && preferredMode == 'shizuku') {
+        await activateShizuku();
+        if (!status.connected) {
+          powerNotice = notice ?? 'Connect Shizuku, then try again.';
+          return;
+        }
+      }
+      final res = await bridge.setPowerButtonTrigger(enabled);
+      await refreshStatus();
+      if (res['ok'] != true || status.powerButtonTrigger != enabled) {
+        powerNotice = res['error']?.toString() ?? 'Check Android’s assistant settings.';
+      }
+    } on PlatformException {
+      powerNotice = 'Could not change Hold Power. Check your connection.';
+    } finally {
+      settingPower = false;
+      notifyListeners();
     }
-    await refreshStatus();
   }
 
   Future<void> openAssistantSettings() async {
@@ -673,6 +691,22 @@ class LunaController extends ChangeNotifier {
     }
   }
 
+  Future<void> _submitFromCard(String text, {bool foreground = false}) async {
+    final session = agent;
+    await refreshStatus();
+    if (!status.connected &&
+        preferredMode == 'shizuku' &&
+        status.powerButtonTrigger &&
+        status.shizukuPermission &&
+        !busy &&
+        !await storage.disconnected() &&
+        session == agent) {
+      await _syncOverlay(overrideStep: 'Reconnecting Shizuku…');
+      await activateShizuku(reconnect: true);
+    }
+    if (session == agent) await runTask(text, forceForeground: foreground);
+  }
+
   void _handleNativeEvent(Map<dynamic, dynamic> event) {
     final type = event['type'] as String? ?? '';
     switch (type) {
@@ -698,10 +732,7 @@ class LunaController extends ChangeNotifier {
         break;
       case 'new_task':
         final text = event['text'] as String? ?? '';
-        final session = agent;
-        refreshStatus().then((_) {
-          if (session == agent) runTask(text);
-        });
+        unawaited(_submitFromCard(text));
         break;
       case 'new_chat':
         newChat();
@@ -711,9 +742,9 @@ class LunaController extends ChangeNotifier {
         steerTask(text);
         break;
       case 'see_screen':
-        runTask(
+        _submitFromCard(
           'Describe what is currently on my screen and help with it.',
-          forceForeground: true,
+          foreground: true,
         );
         break;
       case 'pause':

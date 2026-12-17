@@ -208,6 +208,7 @@ class SetupTab extends StatelessWidget {
               LunaSettingTile(
                 icon: LucideIcons.messageCircle,
                 title: 'Default assistant',
+                onTap: c.openAssistantSettings,
                 subtitle: c.status.isDefaultAssistant
                     ? 'Swipe from a bottom corner or hold Home'
                     : 'Use Android’s assistant gesture',
@@ -226,12 +227,20 @@ class SetupTab extends StatelessWidget {
                       ),
               ),
               const Divider(indent: 56),
-              LunaToggleTile(
-                icon: LucideIcons.power,
-                title: 'Hold Power',
-                subtitle: 'On supported phones',
-                value: c.status.powerButtonTrigger,
-                onChanged: (v) => c.setPowerButtonTrigger(v),
+              IgnorePointer(
+                ignoring: c.settingPower,
+                child: LunaToggleTile(
+                  icon: LucideIcons.power,
+                  title: 'Hold Power',
+                  subtitle: c.settingPower
+                      ? 'Checking Android settings…'
+                      : c.powerNotice ??
+                          (c.status.powerButtonTrigger
+                              ? 'Set to Luna · Hold Power to try it'
+                              : 'Use Luna as the power button assistant'),
+                  value: c.status.powerButtonTrigger,
+                  onChanged: c.setPowerButtonTrigger,
+                ),
               ),
               const Divider(indent: 56),
               LunaSettingTile(

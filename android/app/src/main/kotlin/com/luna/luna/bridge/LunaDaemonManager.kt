@@ -5,6 +5,11 @@ import android.content.Context
 import android.content.ServiceConnection
 import android.content.pm.PackageManager
 import android.os.IBinder
+import android.app.role.RoleManager
+import android.os.Build
+import android.provider.Settings
+import android.service.voice.VoiceInteractionService
+import com.luna.luna.assistant.LunaVoiceInteractionService
 import com.luna.luna.BuildConfig
 import com.luna.luna.ILunaShizukuService
 import com.luna.luna.daemon.LunaShizukuService
@@ -158,62 +163,64 @@ object LunaDaemonManager {
 
     fun isDefaultAssistant(context: Context): Boolean {
         return try {
-            val assist = android.provider.Settings.Secure.getString(context.contentResolver, "assistant") ?: ""
-            val vis = android.provider.Settings.Secure.getString(context.contentResolver, "voice_interaction_service") ?: ""
-            assist.contains(context.packageName) || vis.contains(context.packageName)
+            val service = ComponentName(context, LunaVoiceInteractionService::class.java)
+            val assistant = Settings.Secure.getString(context.contentResolver, "assistant")
+            val roleHeld = Build.VERSION.SDK_INT < 29 ||
+                context.getSystemService(RoleManager::class.java).run {
+                    !isRoleAvailable(RoleManager.ROLE_ASSISTANT) || isRoleHeld(RoleManager.ROLE_ASSISTANT)
+                }
+            roleHeld && assistant?.let(ComponentName::unflattenFromString) == service &&
+                VoiceInteractionService.isActiveService(context, service)
         } catch (_: Throwable) {
             false
         }
     }
 
+    @Synchronized
     fun setDefaultAssistant(context: Context): JSONObject {
+        if (activeMode == "none") return disconnected()
         val pkg = context.packageName
-        val component = "$pkg/com.luna.luna.assistant.LunaVoiceInteractionService"
+        val component = ComponentName(context, LunaVoiceInteractionService::class.java).flattenToString()
         val realRecog = findRealRecognitionService(context)
-        val repairRecogCmd = if (realRecog != null) {
-            "settings put secure voice_recognition_service $realRecog 2>/dev/null || true"
-        } else {
-            "case \"$(settings get secure voice_recognition_service 2>/dev/null)\" in *com.luna.luna*) settings delete secure voice_recognition_service 2>/dev/null || true;; esac"
-        }
-        val script = listOf(
-            "settings put secure assistant $component",
-            "settings put secure voice_interaction_service $component",
-            repairRecogCmd,
-            "settings put secure assist_structure_enabled 1 2>/dev/null || true",
-            "settings put secure assist_long_press_home_enabled 1 2>/dev/null || true",
-            "settings put secure assist_touch_gesture_enabled 1 2>/dev/null || true",
-            "appops set $pkg SYSTEM_ALERT_WINDOW allow 2>/dev/null || true",
-            "cmd role add-role-holder --user 0 android.app.role.ASSISTANT $pkg 2>/dev/null || true",
-        ).joinToString(" && ")
-
-        if (activeMode != "none") {
-            val res = call("exec_shell", JSONObject().put("cmd", script))
-            val active = isDefaultAssistant(context)
-            return JSONObject()
-                .put("ok", active || res.optBoolean("ok", false))
-                .put("isDefaultAssistant", active)
-                .put("output", res.optString("stdout", ""))
-                .put("error", res.optString("stderr", res.optString("error", "")))
-        }
-
-        val suPrefix = detectSuPrefix()
-            ?: return JSONObject().put("ok", false).put("error", "Activate Root or Shizuku first")
-        val res = runCommand(suPrefix + listOf(script))
-        val active = isDefaultAssistant(context)
+        val settings = "settings --user current"
+        val script = buildList {
+            add("$settings put secure assistant $component")
+            add("$settings put secure voice_interaction_service $component")
+            add("$settings put secure assist_long_press_home_enabled 1")
+            add("$settings put secure assist_touch_gesture_enabled 1")
+            if (Build.VERSION.SDK_INT >= 29) {
+                add("cmd role add-role-holder --user $(am get-current-user) android.app.role.ASSISTANT $pkg")
+            }
+            if (realRecog != null) {
+                add("case \"\$($settings get secure voice_recognition_service)\" in $pkg/*) " +
+                    "$settings put secure voice_recognition_service '$realRecog';; esac")
+            }
+        }.joinToString("\n")
+        call("exec_shell", JSONObject().put("cmd", script))
+        val active = awaitSetting { isDefaultAssistant(context) }
         return JSONObject()
-            .put("ok", active || res.first == 0)
+            .put("ok", active)
             .put("isDefaultAssistant", active)
-            .put("output", res.second)
+            .put("error", if (active) null else "Select Luna in Android Settings → Default apps → Digital assistant.")
     }
+
+    private fun disconnected() =
+        JSONObject().put("ok", false).put("error", "Connect Shizuku or Root first.")
+
+    private fun awaitSetting(matches: () -> Boolean): Boolean {
+        repeat(10) {
+            if (matches()) return true
+            Thread.sleep(100)
+        }
+        return matches()
+    }
+
+    private fun powerMode(context: Context) =
+        Settings.Global.getInt(context.contentResolver, "power_button_long_press", -1)
 
     fun isPowerButtonTriggerEnabled(context: Context): Boolean {
         return try {
-            val powerMode = android.provider.Settings.Global.getInt(
-                context.contentResolver,
-                "power_button_long_press",
-                1,
-            )
-            powerMode == 5 && isDefaultAssistant(context)
+            powerMode(context) == 5 && isDefaultAssistant(context)
         } catch (_: Throwable) {
             false
         }
@@ -238,57 +245,37 @@ object LunaDaemonManager {
         }
     }
 
+    @Synchronized
     fun setPowerButtonTrigger(context: Context, enabled: Boolean): JSONObject {
-        val pkg = context.packageName
-        val component = "$pkg/com.luna.luna.assistant.LunaVoiceInteractionService"
-        val realRecog = findRealRecognitionService(context)
-        val repairRecogCmd = if (realRecog != null) {
-            "settings put secure voice_recognition_service $realRecog 2>/dev/null || true"
-        } else {
-            "case \"$(settings get secure voice_recognition_service 2>/dev/null)\" in *com.luna.luna*) settings delete secure voice_recognition_service 2>/dev/null || true;; esac"
+        if (activeMode == "none") return disconnected()
+        if (enabled && !isDefaultAssistant(context)) {
+            val binding = setDefaultAssistant(context)
+            if (!binding.optBoolean("ok")) return binding
         }
-        val script = if (enabled) {
-            listOf(
-                "settings put secure assistant $component",
-                "settings put secure voice_interaction_service $component",
-                repairRecogCmd,
-                "settings put secure assist_structure_enabled 1 2>/dev/null || true",
-                "settings put secure assist_long_press_home_enabled 1 2>/dev/null || true",
-                "settings put global power_button_long_press 5",
-                "settings put global power_button_long_press_for_assistant 1 2>/dev/null || true",
-                "settings put secure long_press_power_for_assistant 1 2>/dev/null || true",
-                "cmd role add-role-holder --user 0 android.app.role.ASSISTANT $pkg 2>/dev/null || true",
-            ).joinToString(" && ")
-        } else {
-            listOf(
-                "settings put global power_button_long_press 1",
-                "settings put global power_button_long_press_for_assistant 0 2>/dev/null || true",
-            ).joinToString(" && ")
+        val prefs = context.getSharedPreferences("assistant", Context.MODE_PRIVATE)
+        val before = powerMode(context)
+        val target = if (enabled) 5 else prefs.getInt("previousPowerMode", 1)
+        val script = listOf(
+            "settings --user current put secure long_press_power_for_assistant ${if (enabled) 1 else 0}",
+            "settings put global power_button_long_press_for_assistant ${if (enabled) 1 else 0}",
+            "settings put global power_button_long_press $target",
+        ).joinToString("\n")
+        call("exec_shell", JSONObject().put("cmd", script))
+        val verified = awaitSetting {
+            powerMode(context) == target && (!enabled || isDefaultAssistant(context))
         }
-
-        if (activeMode != "none") {
-            val res = call("exec_shell", JSONObject().put("cmd", script))
+        if (verified) {
+            if (enabled && before in 0..4) prefs.edit().putInt("previousPowerMode", before).apply()
+            if (!enabled) prefs.edit().remove("previousPowerMode").apply()
             if (activeMode == "root") {
-                if (enabled) {
-                    call("start_power_key_watcher", JSONObject().put("packageName", pkg))
-                } else {
-                    call("stop_power_key_watcher")
-                }
+                if (enabled) call("start_power_key_watcher", JSONObject().put("packageName", context.packageName))
+                else call("stop_power_key_watcher")
             }
-            val nowEnabled = isPowerButtonTriggerEnabled(context)
-            return JSONObject()
-                .put("ok", res.optBoolean("ok", false) || nowEnabled == enabled)
-                .put("powerButtonTrigger", nowEnabled)
-                .put("error", res.optString("stderr", res.optString("error", "")))
         }
-
-        val suPrefix = detectSuPrefix()
-            ?: return JSONObject().put("ok", false).put("error", "Enable Shizuku or Root first")
-        val res = runCommand(suPrefix + listOf(script))
-        val nowEnabled = isPowerButtonTriggerEnabled(context)
         return JSONObject()
-            .put("ok", res.first == 0 || nowEnabled == enabled)
-            .put("powerButtonTrigger", nowEnabled)
+            .put("ok", verified)
+            .put("powerButtonTrigger", isPowerButtonTriggerEnabled(context))
+            .put("error", if (verified) null else "Android didn’t apply Hold Power. Check your phone’s side button settings.")
     }
 
     fun startShizuku(context: Context): JSONObject {

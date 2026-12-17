@@ -474,8 +474,9 @@ class OpenAiAgent {
       }
       if (_stopped || _interruptCurrentRequest) continue;
       final verifying = plan == null && run.jevSelection.isNotEmpty;
-      if (verifying)
+      if (verifying) {
         emit(run.copyWith(jevSelection: 'Main model checking Jev’s step'));
+      }
       Object? lastApiError;
       final maxApiRetries = reportOnly ? 1 : 40;
       for (

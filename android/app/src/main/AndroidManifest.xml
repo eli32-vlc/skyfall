@@ -104,10 +104,12 @@
         <activity
             android:name=".assistant.LunaAssistActivity"
             android:exported="true"
+            android:taskAffinity="com.luna.luna.assist"
             android:excludeFromRecents="true"
             android:theme="@android:style/Theme.Translucent.NoTitleBar">
             <intent-filter>
                 <action android:name="android.intent.action.ASSIST" />
+                <action android:name="android.intent.action.VOICE_ASSIST" />
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>

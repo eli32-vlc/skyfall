@@ -11,6 +11,14 @@ class LunaStorage {
   static const _kMemories = 'luna_memories';
   static const _kOnboardingDone = 'luna_onboarding_done';
   static const _kFast = 'luna_fast';
+  static const _kDisconnected = 'luna_disconnected';
+
+  Future<bool> disconnected() async =>
+      (await SharedPreferences.getInstance()).getBool(_kDisconnected) ?? false;
+
+  Future<void> setDisconnected(bool value) async {
+    await (await SharedPreferences.getInstance()).setBool(_kDisconnected, value);
+  }
 
   Future<bool> loadFastMode() async {
     final prefs = await SharedPreferences.getInstance();
