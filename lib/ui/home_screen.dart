@@ -676,7 +676,7 @@ class _PermissionsOnboardingScreen extends StatelessWidget {
                       subtitle: 'Show the Ask Luna bar and Dynamic Island.',
                       granted: st.overlayPermission,
                       actionLabel: 'Allow',
-                      onTap: () => c.requestOverlayPermission(),
+                      onTap: () => c.bridge.requestOverlayPermission(),
                     ),
                     const SizedBox(height: 10),
                     Card(
@@ -718,7 +718,11 @@ class _PermissionsOnboardingScreen extends StatelessWidget {
                                   ButtonSegment(value: 'root', label: Text('Root')),
                                 ],
                                 selected: {c.preferredMode},
-                                onSelectionChanged: (s) => c.setPreferredMode(s.first),
+                                onSelectionChanged: (s) {
+                                  c.preferredMode = s.first;
+                                  c.storage.savePreferredMode(s.first);
+                                  c.refreshStatus();
+                                },
                               ),
                             ),
                             if (!engineReady) ...[
@@ -726,7 +730,11 @@ class _PermissionsOnboardingScreen extends StatelessWidget {
                               SizedBox(
                                 width: double.infinity,
                                 child: FilledButton.tonal(
-                                  onPressed: c.busy ? null : () => c.activateMode(c.preferredMode),
+                                  onPressed: c.busy
+                                      ? null
+                                      : () => c.preferredMode == 'root'
+                                          ? c.activateRoot()
+                                          : c.activateShizuku(),
                                   child: Text(
                                     c.preferredMode == 'shizuku' ? 'Grant & enable Shizuku' : 'Enable Root',
                                   ),
@@ -753,7 +761,7 @@ class _PermissionsOnboardingScreen extends StatelessWidget {
                       subtitle: 'Summon Luna with Power long-press or gesture.',
                       granted: st.isDefaultAssistant,
                       actionLabel: 'Set',
-                      onTap: engineReady ? () => c.setAsDefaultAssistant() : null,
+                      onTap: engineReady ? () => c.setDefaultAssistant() : null,
                     ),
                   ],
                 ),
