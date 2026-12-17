@@ -569,7 +569,7 @@ class LunaOverlayService : Service() {
             setOnCheckedChangeListener { _, enabled ->
                 if (enabled == voicePrefs.getBoolean("auto", false)) return@setOnCheckedChangeListener
                 voicePrefs.edit().putBoolean("auto", enabled).apply()
-                emitEvent(mapOf("type" to "auto_speak", "enabled" to enabled))
+                eventListener?.invoke(mapOf("type" to "auto_speak", "enabled" to enabled))
                 if (!enabled) SpeechPlayer.stop()
                 else if (hasReply && !reading) readReply()
             }
