@@ -26,7 +26,10 @@ class LunaController extends ChangeNotifier {
   Uint8List? latestPreviewBytes;
 
   bool busy = false;
+  bool onboardingDone = true;
   String? notice;
+
+  bool get needsOnboarding => !onboardingDone;
 
   StreamSubscription<Map<dynamic, dynamic>>? _eventSub;
   Timer? _previewTimer;
@@ -36,6 +39,7 @@ class LunaController extends ChangeNotifier {
   }
 
   Future<void> init() async {
+    onboardingDone = await storage.loadOnboardingDone();
     apiConfig = await storage.loadApiConfig();
     preferredMode = await storage.loadPreferredMode();
     useBackground = await storage.loadUseBackground();
@@ -48,6 +52,19 @@ class LunaController extends ChangeNotifier {
     await _restorePersistentStateIfEmpty();
     await _ensureOverlayStarted();
     installedApps = await bridge.listInstalledApps();
+    notifyListeners();
+  }
+
+  Future<void> requestMicPermission() async {
+    await bridge.requestMicPermission();
+    await Future<void>.delayed(const Duration(milliseconds: 600));
+    await refreshStatus();
+  }
+
+  Future<void> completeOnboarding() async {
+    onboardingDone = true;
+    await storage.saveOnboardingDone(true);
+    await _ensureOverlayStarted();
     notifyListeners();
   }
 

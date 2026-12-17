@@ -167,19 +167,29 @@ class OpenAiAgent {
           (useBackgroundDisplay && usingBackgroundApp && targetDisplayId > 0)
               ? targetDisplayId
               : 0;
-      final frame = await bridge.captureFrame(
+      var frame = await bridge.captureFrame(
         captureDisplayId,
         quality: fastMode ? 55 : 75,
         maxWidth: fastMode ? 540 : 720,
       );
 
       if (frame['ok'] != true) {
-        // Virtual display may have no frame yet if no app is open; allow first planning turn without image
-        if (stepNum > 0) {
-          return run.copyWith(
-            status: 'error',
-            result: 'Capture failed: ${frame['error'] ?? 'unknown'}',
-            steps: steps,
+        final errMsg = frame['error']?.toString() ?? 'unknown capture error';
+        if (captureDisplayId > 0) {
+          // Background display may still be rendering or invalid; fall back to main display and inform the model
+          history.add(
+            'SYSTEM_NOTE: Background display $captureDisplayId had no frame ($errMsg). Falling back to main display 0 so you can wait, reopen the app, or choose another action.',
+          );
+          frame = await bridge.captureFrame(
+            0,
+            quality: fastMode ? 55 : 75,
+            maxWidth: fastMode ? 540 : 720,
+          );
+        }
+        if (frame['ok'] != true) {
+          // Never hard-fail the task on capture error — let the model see the error and decide what to do next
+          history.add(
+            'SYSTEM_NOTE: Screen capture failed (${frame['error'] ?? errMsg}). No screenshot is attached for this turn; decide whether to wait, reopen the app, use a key action, or ask the user.',
           );
         }
       }
@@ -459,7 +469,7 @@ class OpenAiAgent {
             break;
 
           case 'wait':
-            final ms = ((act['ms'] as num?)?.toInt() ?? 500).clamp(100, 5000);
+            final ms = ((act['ms'] as num?)?.toInt() ?? 1000).clamp(100, 10000);
             steps.add(AgentStep(
               index: stepNum,
               action: 'wait',
@@ -792,9 +802,14 @@ class OpenAiAgent {
         'enum': ['back', 'home', 'enter', 'delete', 'recents'],
       },
     }, ['key']),
-    _tool('wait', 'Wait briefly for UI to settle', {
-      'ms': {'type': 'integer'},
-    }, ['ms']),
+    _tool(
+      'wait',
+      'Wait for an app launch, page load, or animation to finish before taking the next action (100-10000 ms).',
+      {
+        'ms': {'type': 'integer'},
+      },
+      ['ms'],
+    ),
     _tool('take_notes', 'Save a persistent user preference or note to memory', {
       'note': {'type': 'string'},
     }, ['note']),

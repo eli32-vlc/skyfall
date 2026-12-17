@@ -68,6 +68,7 @@ class DaemonStatus {
   final bool overlayRunning;
   final bool isDefaultAssistant;
   final bool powerButtonTrigger;
+  final bool micPermission;
 
   const DaemonStatus({
     this.activeMode = 'none',
@@ -83,6 +84,7 @@ class DaemonStatus {
     this.overlayRunning = false,
     this.isDefaultAssistant = false,
     this.powerButtonTrigger = false,
+    this.micPermission = false,
   });
 
   factory DaemonStatus.fromMap(Map<dynamic, dynamic> map) => DaemonStatus(
@@ -99,6 +101,7 @@ class DaemonStatus {
         overlayRunning: map['overlayRunning'] as bool? ?? false,
         isDefaultAssistant: map['isDefaultAssistant'] as bool? ?? false,
         powerButtonTrigger: map['powerButtonTrigger'] as bool? ?? false,
+        micPermission: map['micPermission'] as bool? ?? false,
       );
 }
 

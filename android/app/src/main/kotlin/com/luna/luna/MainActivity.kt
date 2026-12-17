@@ -65,12 +65,26 @@ class MainActivity : FlutterActivity() {
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName).setMethodCallHandler { call, result ->
             when (call.method) {
                 "getStatus" -> worker.execute {
+                    val micGranted = checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) ==
+                        PackageManager.PERMISSION_GRANTED
                     val status = LunaDaemonManager.getStatus()
                         .put("overlayPermission", Settings.canDrawOverlays(this))
                         .put("overlayRunning", LunaOverlayService.isRunning)
                         .put("isDefaultAssistant", LunaDaemonManager.isDefaultAssistant(this))
                         .put("powerButtonTrigger", LunaDaemonManager.isPowerButtonTriggerEnabled(this))
+                        .put("micPermission", micGranted)
                     replyJson(result, status)
+                }
+
+                "requestMicPermission" -> {
+                    if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) ==
+                        PackageManager.PERMISSION_GRANTED
+                    ) {
+                        result.success(mapOf("ok" to true, "granted" to true))
+                    } else {
+                        requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), 4102)
+                        result.success(mapOf("ok" to true, "granted" to false))
+                    }
                 }
 
                 "setDefaultAssistant" -> worker.execute {

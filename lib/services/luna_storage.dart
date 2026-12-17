@@ -9,6 +9,17 @@ class LunaStorage {
   static const _kAllowAllApps = 'luna_allow_all_apps';
   static const _kAllowedApps = 'luna_allowed_apps';
   static const _kMemories = 'luna_memories';
+  static const _kOnboardingDone = 'luna_onboarding_done';
+
+  Future<bool> loadOnboardingDone() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getBool(_kOnboardingDone) ?? false;
+  }
+
+  Future<void> saveOnboardingDone(bool done) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_kOnboardingDone, done);
+  }
 
   Future<ApiConfig> loadApiConfig() async {
     final prefs = await SharedPreferences.getInstance();

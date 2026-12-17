@@ -168,10 +168,13 @@ object LunaDaemonManager {
     fun setDefaultAssistant(context: Context): JSONObject {
         val pkg = context.packageName
         val component = "$pkg/com.luna.luna.assistant.LunaVoiceInteractionService"
+        val recogComponent = "$pkg/com.luna.luna.assistant.LunaRecognitionService"
         val script = listOf(
             "cmd role add-role-holder --user 0 android.app.role.ASSISTANT $pkg 2>/dev/null || true",
             "settings put secure assistant $component",
             "settings put secure voice_interaction_service $component",
+            "settings put secure voice_recognition_service $recogComponent",
+            "settings put secure assist_structure_enabled 1 2>/dev/null || true",
             "appops set $pkg SYSTEM_ALERT_WINDOW allow 2>/dev/null || true",
         ).joinToString(" && ")
 
@@ -210,16 +213,24 @@ object LunaDaemonManager {
     fun setPowerButtonTrigger(context: Context, enabled: Boolean): JSONObject {
         val pkg = context.packageName
         val component = "$pkg/com.luna.luna.assistant.LunaVoiceInteractionService"
+        val recogComponent = "$pkg/com.luna.luna.assistant.LunaRecognitionService"
         val script = if (enabled) {
             listOf(
-                "settings put global power_button_long_press 5",
-                "settings put secure assist_long_press_home_enabled 1 2>/dev/null || true",
                 "cmd role add-role-holder --user 0 android.app.role.ASSISTANT $pkg 2>/dev/null || true",
                 "settings put secure assistant $component",
                 "settings put secure voice_interaction_service $component",
+                "settings put secure voice_recognition_service $recogComponent",
+                "settings put secure assist_structure_enabled 1 2>/dev/null || true",
+                "settings put secure assist_long_press_home_enabled 1 2>/dev/null || true",
+                "settings put global power_button_long_press 5",
+                "settings put global power_button_long_press_for_assistant 1 2>/dev/null || true",
+                "settings put secure long_press_power_for_assistant 1 2>/dev/null || true",
             ).joinToString(" && ")
         } else {
-            "settings put global power_button_long_press 1"
+            listOf(
+                "settings put global power_button_long_press 1",
+                "settings put global power_button_long_press_for_assistant 0 2>/dev/null || true",
+            ).joinToString(" && ")
         }
 
         if (activeMode != "none") {

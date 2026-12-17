@@ -32,6 +32,13 @@ class LunaBridge {
     return res ?? const {'ok': false};
   }
 
+  Future<Map<dynamic, dynamic>> requestMicPermission() async {
+    final res = await _channel.invokeMethod<Map<dynamic, dynamic>>(
+      'requestMicPermission',
+    );
+    return res ?? const {'ok': false};
+  }
+
   Future<Map<dynamic, dynamic>> startShizuku() async {
     final res =
         await _channel.invokeMethod<Map<dynamic, dynamic>>('startShizuku');

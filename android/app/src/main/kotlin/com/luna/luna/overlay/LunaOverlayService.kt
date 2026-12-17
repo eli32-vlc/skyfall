@@ -180,8 +180,8 @@ class LunaOverlayService : Service() {
     ) : FrameLayout(context) {
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
         private var timeSec = 0f
-        private val animator = ValueAnimator.ofFloat(0f, 62.83185f).apply {
-            duration = 16000L
+        private val animator = ValueAnimator.ofFloat(0f, 6.283185f).apply {
+            duration = 22000L
             repeatCount = ValueAnimator.INFINITE
             interpolator = LinearInterpolator()
             addUpdateListener {
@@ -207,25 +207,37 @@ class LunaOverlayService : Service() {
                 float2 p = fragCoord - center;
                 float d = sdRoundBox(p, halfInner, uRadius);
 
-                // Smooth perimeter angle with liquid-metal wave warping
+                // Slow organic liquid-metal shape morphing along the card rim
                 float ang = atan(p.y, p.x);
-                float warp = sin(ang * 3.0 + uTime * 1.4) * 0.45
-                           + cos(ang * 5.0 - uTime * 1.1) * 0.25
-                           + sin((p.x + p.y) * 0.014 + uTime * 1.8) * 0.30;
-                float phase = ang + warp + uTime * 0.85;
+                float morph = sin(ang * 3.0 + uTime * 2.0) * (uPad * 0.16)
+                            + cos(ang * 5.0 - uTime * 3.0) * (uPad * 0.09)
+                            + sin(ang * 2.0 - uTime * 1.0 + (p.x - p.y) * 0.008) * (uPad * 0.10);
+                float dm = d - morph;
 
-                // Chromatic dispersion + liquid chrome specular highlights
-                float r = 0.56 + 0.44 * sin(phase);
-                float g = 0.62 + 0.38 * sin(phase + 2.094);
-                float b = 0.72 + 0.28 * sin(phase + 4.188);
-                float chrome = pow(max(0.0, sin(ang * 4.0 - uTime * 2.2 + warp * 1.6)), 6.0);
-                float3 col = mix(float3(r, g, b), float3(0.95, 0.98, 1.0), chrome * 0.65);
+                // Viscous silver/mercury liquid-metal specular waves
+                float flow = sin(ang * 2.0 + uTime * 1.0 + morph * 0.15) * 0.5 + 0.5;
+                float ridge = sin(ang * 4.0 - uTime * 2.0 + (p.x + p.y) * 0.01) * 0.5 + 0.5;
+                float spec = pow(clamp(flow * 0.55 + ridge * 0.45, 0.0, 1.0), 3.2);
+                float glint = pow(max(0.0, sin(ang * 3.0 - uTime * 1.0 + ridge * 2.2)), 8.0);
 
-                // Tight metallic rim + soft outer liquid bloom fading to exact 0.0 before view bounds
-                float edgeMask = smoothstep(uPad * 0.94, uPad * 0.05, d);
-                float rim = exp(-abs(d) / max(uPad * 0.11, 1.8));
-                float bloom = exp(-max(d, 0.0) / max(uPad * 0.34, 4.5)) * smoothstep(-2.0, 1.2, d);
-                float alpha = clamp((rim * 0.92 + bloom * 0.58) * edgeMask, 0.0, 1.0);
+                // True metallic mercury palette (gunmetal -> polished silver -> white chrome)
+                // with a very subtle cool metallic pearl sheen
+                float3 gunmetal = float3(0.36, 0.40, 0.46);
+                float3 silver = float3(0.78, 0.82, 0.87);
+                float3 chrome = float3(0.97, 0.98, 1.00);
+                float3 tint = float3(
+                    0.04 * sin(ang + uTime),
+                    0.03 * sin(ang + uTime + 2.1),
+                    0.06 * sin(ang + uTime + 4.2)
+                );
+                float3 col = mix(gunmetal, silver, spec) + tint;
+                col = mix(col, chrome, glint * 0.78);
+
+                // Liquid-metal body + soft edge falloff to exact 0.0 before view bounds
+                float edgeMask = smoothstep(uPad * 0.96, uPad * 0.16, d);
+                float rim = exp(-abs(dm) / max(uPad * 0.15, 2.2));
+                float bloom = exp(-max(dm, 0.0) / max(uPad * 0.36, 4.8)) * smoothstep(-2.5, 1.5, dm);
+                float alpha = clamp((rim * 0.92 + bloom * 0.62) * edgeMask, 0.0, 1.0);
                 if (d < -uPad * 0.15) {
                     alpha = 0.0;
                 }
@@ -244,12 +256,12 @@ class LunaOverlayService : Service() {
         }
 
         private val fallbackColors = intArrayOf(
-            Color.parseColor("#38BDF8"),
-            Color.parseColor("#A78BFA"),
-            Color.parseColor("#F472B6"),
+            Color.parseColor("#64748B"),
             Color.parseColor("#E2E8F0"),
-            Color.parseColor("#2DD4BF"),
-            Color.parseColor("#38BDF8"),
+            Color.parseColor("#F8FAFC"),
+            Color.parseColor("#94A3B8"),
+            Color.parseColor("#CBD5E1"),
+            Color.parseColor("#64748B"),
         )
         private val fallbackMatrix = Matrix()
         private val fallbackRect = RectF()
@@ -510,22 +522,24 @@ class LunaOverlayService : Service() {
         capsuleContainer = capsule
         capsuleLabel = cLabel
 
-        // 2. Ultra-clean monochrome bottom sheet (zero decorative dots/badges/handles)
+        // 2. Ultra-clean monochrome bottom sheet (strictly centered inside screen width)
         val dm = resources.displayMetrics
-        val sheetWidth = minOf(dm.widthPixels - dp(24), dp(400))
+        val glowPad = dp(18)
+        val sheetWidth = minOf(dm.widthPixels - glowPad * 2 - dp(16), dp(376))
 
         val sheet = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            layoutParams = FrameLayout.LayoutParams(sheetWidth, FrameLayout.LayoutParams.WRAP_CONTENT)
+            layoutParams = FrameLayout.LayoutParams(sheetWidth, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER)
             setPadding(dp(16), dp(14), dp(16), dp(14))
             background = roundRect(Color.parseColor("#FFFFFF"), dp(24))
             elevation = dp(4).toFloat()
         }
 
-        val glowHost = ChromaticLiquidGlowFrame(this, dp(20).toFloat(), dp(24).toFloat()).apply {
+        val glowHost = ChromaticLiquidGlowFrame(this, glowPad.toFloat(), dp(24).toFloat()).apply {
             layoutParams = FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.WRAP_CONTENT,
                 FrameLayout.LayoutParams.WRAP_CONTENT,
+                Gravity.CENTER_HORIZONTAL,
             )
             visibility = View.GONE
             addView(sheet)
@@ -993,7 +1007,10 @@ class LunaOverlayService : Service() {
             lp.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
             lp.x = 0
             lp.y = dp(4)
-            lp.flags = lp.flags or WindowManager.LayoutParams.FLAG_DIM_BEHIND
+            // Make window focusable immediately on open so 1 tap on "Ask Luna..." opens keyboard
+            lp.flags = (lp.flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE.inv()) or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+                WindowManager.LayoutParams.FLAG_DIM_BEHIND
             lp.dimAmount = 0.22f
             safeUpdateLayout()
             refreshUi()

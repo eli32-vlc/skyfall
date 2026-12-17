@@ -542,8 +542,20 @@ class LunaDaemonCore(
 
     private fun captureFrame(displayId: Int, quality: Int, maxWidth: Int): JSONObject {
         if (displayId > 0 && displayId == virtualDisplayId) {
-            val bmpCopy = synchronized(frameLock) {
-                latestBitmap?.copy(Bitmap.Config.ARGB_8888, false)
+            var bmpCopy: Bitmap? = null
+            // Wait briefly for ImageReader to produce the first frame on a newly opened background app
+            for (attempt in 0 until 6) {
+                bmpCopy = synchronized(frameLock) {
+                    latestBitmap?.copy(Bitmap.Config.ARGB_8888, false)
+                }
+                if (bmpCopy != null) break
+                if (attempt < 5) {
+                    try {
+                        Thread.sleep(180)
+                    } catch (_: InterruptedException) {
+                        break
+                    }
+                }
             }
             if (bmpCopy != null) {
                 val encoded = encodeBitmap(bmpCopy, quality, maxWidth)
