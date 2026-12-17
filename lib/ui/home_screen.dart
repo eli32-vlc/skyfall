@@ -309,10 +309,23 @@ class _ModelTabState extends State<_ModelTab> {
     _apiKey = TextEditingController(text: cfg.apiKey);
     _model = TextEditingController(text: cfg.model);
     _prompt = TextEditingController(text: cfg.systemPrompt);
+    widget.controller.addListener(_syncRestoredConfig);
+  }
+
+  void _syncRestoredConfig() {
+    final cfg = widget.controller.apiConfig;
+    if (_apiKey.text.trim().isEmpty && cfg.apiKey.trim().isNotEmpty) {
+      _baseUrl.text = cfg.baseUrl;
+      _apiKey.text = cfg.apiKey;
+      _model.text = cfg.model;
+      _prompt.text = cfg.systemPrompt;
+      if (mounted) setState(() {});
+    }
   }
 
   @override
   void dispose() {
+    widget.controller.removeListener(_syncRestoredConfig);
     _baseUrl.dispose();
     _apiKey.dispose();
     _model.dispose();

@@ -155,6 +155,21 @@ class LunaBridge {
     return res ?? const {'ok': false};
   }
 
+  Future<Map<dynamic, dynamic>> savePersistentConfig(String json) async {
+    final res = await _channel.invokeMethod<Map<dynamic, dynamic>>(
+      'savePersistentConfig',
+      {'json': json},
+    );
+    return res ?? const {'ok': false};
+  }
+
+  Future<Map<dynamic, dynamic>> loadPersistentConfig() async {
+    final res = await _channel.invokeMethod<Map<dynamic, dynamic>>(
+      'loadPersistentConfig',
+    );
+    return res ?? const {'ok': false, 'json': ''};
+  }
+
   Future<void> openAssistantSettings() async {
     await _channel.invokeMethod('openAssistantSettings');
   }

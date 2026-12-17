@@ -119,6 +119,15 @@ class MainActivity : FlutterActivity() {
                     replyJson(result, res)
                 }
 
+                "savePersistentConfig" -> worker.execute {
+                    val json = call.argument<String>("json") ?: ""
+                    replyJson(result, LunaDaemonManager.savePersistentConfig(json))
+                }
+
+                "loadPersistentConfig" -> worker.execute {
+                    replyJson(result, LunaDaemonManager.loadPersistentConfig())
+                }
+
                 "requestOverlayPermission" -> {
                     if (!Settings.canDrawOverlays(this)) {
                         val intent = Intent(

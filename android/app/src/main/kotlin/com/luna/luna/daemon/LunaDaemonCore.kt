@@ -425,7 +425,7 @@ class LunaDaemonCore(
         for (flags in flagCandidates) {
             try {
                 val vd = dm.createVirtualDisplay(
-                    "luna-shadow",
+                    "SecondaryDisplay",
                     width,
                     height,
                     dpi,
@@ -449,7 +449,7 @@ class LunaDaemonCore(
                     val builderCls = Class.forName("android.hardware.display.VirtualDisplayConfig\$Builder")
                     val builder = builderCls
                         .getConstructor(String::class.java, Int::class.javaPrimitiveType, Int::class.javaPrimitiveType, Int::class.javaPrimitiveType)
-                        .newInstance("luna-shadow", width, height, dpi)
+                        .newInstance("SecondaryDisplay", width, height, dpi)
                     builderCls.getMethod("setSurface", android.view.Surface::class.java).invoke(builder, reader.surface)
                     builderCls.getMethod("setFlags", Int::class.javaPrimitiveType).invoke(builder, flags)
                     val cfg = builderCls.getMethod("build").invoke(builder)
@@ -694,19 +694,100 @@ class LunaDaemonCore(
         }
     }
 
+    @Volatile
+    private var cachedTouchDeviceId: Int = -1
+    private val rng = java.util.Random()
+
+    private fun touchDeviceId(): Int {
+        if (cachedTouchDeviceId >= 0) return cachedTouchDeviceId
+        try {
+            for (id in InputDevice.getDeviceIds()) {
+                val dev = InputDevice.getDevice(id) ?: continue
+                if ((dev.sources and InputDevice.SOURCE_TOUCHSCREEN) == InputDevice.SOURCE_TOUCHSCREEN) {
+                    cachedTouchDeviceId = id
+                    return id
+                }
+            }
+        } catch (_: Throwable) {
+        }
+        cachedTouchDeviceId = 0
+        return 0
+    }
+
+    private fun obtainFingerEvent(
+        downTime: Long,
+        eventTime: Long,
+        action: Int,
+        x: Float,
+        y: Float,
+        pressure: Float,
+        displayId: Int,
+    ): MotionEvent {
+        val props = arrayOf(
+            MotionEvent.PointerProperties().apply {
+                id = 0
+                toolType = MotionEvent.TOOL_TYPE_FINGER
+            },
+        )
+        val major = 20f + rng.nextFloat() * 14f
+        val minor = major * (0.72f + rng.nextFloat() * 0.18f)
+        val coords = arrayOf(
+            MotionEvent.PointerCoords().apply {
+                this.x = x
+                this.y = y
+                this.pressure = pressure.coerceIn(0.15f, 0.92f)
+                this.size = 0.07f + rng.nextFloat() * 0.06f
+                this.touchMajor = major
+                this.touchMinor = minor
+                this.toolMajor = major
+                this.toolMinor = minor
+                this.orientation = (rng.nextFloat() - 0.5f) * 0.35f
+            },
+        )
+        val ev = MotionEvent.obtain(
+            downTime,
+            eventTime,
+            action,
+            1,
+            props,
+            coords,
+            0,
+            0,
+            1.0f,
+            1.0f,
+            touchDeviceId(),
+            0,
+            InputDevice.SOURCE_TOUCHSCREEN,
+            0,
+        )
+        setEventDisplayId(ev, displayId)
+        return ev
+    }
+
+    private fun jitter(maxPx: Float): Float = (rng.nextFloat() * 2f - 1f) * maxPx
+
     private fun injectTap(displayId: Int, x: Float, y: Float): JSONObject {
+        val tx = (x + jitter(2.5f)).coerceAtLeast(1f)
+        val ty = (y + jitter(2.5f)).coerceAtLeast(1f)
+        val basePressure = 0.48f + rng.nextFloat() * 0.24f
         val now = SystemClock.uptimeMillis()
-        val down = MotionEvent.obtain(now, now, MotionEvent.ACTION_DOWN, x, y, 0)
-        down.source = InputDevice.SOURCE_TOUCHSCREEN
-        setEventDisplayId(down, displayId)
+
+        val down = obtainFingerEvent(now, now, MotionEvent.ACTION_DOWN, tx, ty, basePressure * 0.85f, displayId)
         val okDown = injectInputEvent(down)
         down.recycle()
 
-        SystemClock.sleep(16)
+        val dwell = 44L + rng.nextInt(46)
+        SystemClock.sleep(dwell / 2)
 
-        val up = MotionEvent.obtain(now, SystemClock.uptimeMillis(), MotionEvent.ACTION_UP, x, y, 0)
-        up.source = InputDevice.SOURCE_TOUCHSCREEN
-        setEventDisplayId(up, displayId)
+        val mx = (tx + jitter(1.4f)).coerceAtLeast(1f)
+        val my = (ty + jitter(1.4f)).coerceAtLeast(1f)
+        val move = obtainFingerEvent(now, SystemClock.uptimeMillis(), MotionEvent.ACTION_MOVE, mx, my, basePressure, displayId)
+        injectInputEvent(move)
+        move.recycle()
+
+        SystemClock.sleep(dwell - dwell / 2)
+
+        val up = obtainFingerEvent(now, SystemClock.uptimeMillis(), MotionEvent.ACTION_UP, mx, my, basePressure * 0.4f, displayId)
         val okUp = injectInputEvent(up)
         up.recycle()
 
@@ -718,18 +799,33 @@ class LunaDaemonCore(
     }
 
     private fun injectLongPress(displayId: Int, x: Float, y: Float, durationMs: Long): JSONObject {
+        val tx = (x + jitter(2.0f)).coerceAtLeast(1f)
+        val ty = (y + jitter(2.0f)).coerceAtLeast(1f)
+        val basePressure = 0.55f + rng.nextFloat() * 0.2f
         val now = SystemClock.uptimeMillis()
-        val down = MotionEvent.obtain(now, now, MotionEvent.ACTION_DOWN, x, y, 0)
-        down.source = InputDevice.SOURCE_TOUCHSCREEN
-        setEventDisplayId(down, displayId)
+
+        val down = obtainFingerEvent(now, now, MotionEvent.ACTION_DOWN, tx, ty, basePressure, displayId)
         val okDown = injectInputEvent(down)
         down.recycle()
 
-        SystemClock.sleep(durationMs.coerceIn(200, 3000))
+        val total = durationMs.coerceIn(220, 3000)
+        val chunks = 4
+        for (i in 1..chunks) {
+            SystemClock.sleep(total / chunks)
+            val move = obtainFingerEvent(
+                now,
+                SystemClock.uptimeMillis(),
+                MotionEvent.ACTION_MOVE,
+                (tx + jitter(1.2f)).coerceAtLeast(1f),
+                (ty + jitter(1.2f)).coerceAtLeast(1f),
+                basePressure + jitter(0.05f),
+                displayId,
+            )
+            injectInputEvent(move)
+            move.recycle()
+        }
 
-        val up = MotionEvent.obtain(now, SystemClock.uptimeMillis(), MotionEvent.ACTION_UP, x, y, 0)
-        up.source = InputDevice.SOURCE_TOUCHSCREEN
-        setEventDisplayId(up, displayId)
+        val up = obtainFingerEvent(now, SystemClock.uptimeMillis(), MotionEvent.ACTION_UP, tx, ty, 0.25f, displayId)
         val okUp = injectInputEvent(up)
         up.recycle()
         return JSONObject().put("ok", okDown && okUp)
@@ -743,30 +839,51 @@ class LunaDaemonCore(
         y2: Float,
         durationMs: Long,
     ): JSONObject {
-        val steps = 14
-        val dur = durationMs.coerceIn(80, 2000)
+        val steps = 14 + rng.nextInt(6)
+        val dur = (durationMs.coerceIn(110, 2000) + rng.nextInt(35) - 15).coerceAtLeast(90)
+        val sx = (x1 + jitter(3.0f)).coerceAtLeast(1f)
+        val sy = (y1 + jitter(3.0f)).coerceAtLeast(1f)
+        val ex = (x2 + jitter(3.0f)).coerceAtLeast(1f)
+        val ey = (y2 + jitter(3.0f)).coerceAtLeast(1f)
+
+        // Quadratic Bezier control point with natural perpendicular arc
+        val dx = ex - sx
+        val dy = ey - sy
+        val dist = kotlin.math.hypot(dx.toDouble(), dy.toDouble()).toFloat().coerceAtLeast(1f)
+        val bend = (12f + rng.nextFloat() * 18f) * (if (rng.nextBoolean()) 1f else -1f)
+        val cpx = (sx + ex) * 0.5f + (-dy / dist) * bend
+        val cpy = (sy + ey) * 0.5f + (dx / dist) * bend
+
+        val basePressure = 0.52f + rng.nextFloat() * 0.2f
         val start = SystemClock.uptimeMillis()
-        val down = MotionEvent.obtain(start, start, MotionEvent.ACTION_DOWN, x1, y1, 0)
-        down.source = InputDevice.SOURCE_TOUCHSCREEN
-        setEventDisplayId(down, displayId)
+        val down = obtainFingerEvent(start, start, MotionEvent.ACTION_DOWN, sx, sy, basePressure * 0.8f, displayId)
         val okDown = injectInputEvent(down)
         down.recycle()
 
+        var lastX = sx
+        var lastY = sy
         for (i in 1..steps) {
-            val t = i.toFloat() / steps
-            val cx = x1 + (x2 - x1) * t
-            val cy = y1 + (y2 - y1) * t
-            SystemClock.sleep(dur / steps)
-            val move = MotionEvent.obtain(start, SystemClock.uptimeMillis(), MotionEvent.ACTION_MOVE, cx, cy, 0)
-            move.source = InputDevice.SOURCE_TOUCHSCREEN
-            setEventDisplayId(move, displayId)
+            val linear = i.toFloat() / steps
+            // Smooth cubic ease-in-out velocity curve
+            val t = if (linear < 0.5f) {
+                4f * linear * linear * linear
+            } else {
+                1f - (-2f * linear + 2f).let { it * it * it } / 2f
+            }
+            val omt = 1f - t
+            val cx = (omt * omt * sx + 2f * omt * t * cpx + t * t * ex + jitter(1.1f)).coerceAtLeast(1f)
+            val cy = (omt * omt * sy + 2f * omt * t * cpy + t * t * ey + jitter(1.1f)).coerceAtLeast(1f)
+            lastX = cx
+            lastY = cy
+            val stepSleep = (dur / steps + rng.nextInt(5) - 2).coerceAtLeast(4)
+            SystemClock.sleep(stepSleep)
+            val p = basePressure * (0.85f + 0.25f * kotlin.math.sin(linear * Math.PI).toFloat())
+            val move = obtainFingerEvent(start, SystemClock.uptimeMillis(), MotionEvent.ACTION_MOVE, cx, cy, p, displayId)
             injectInputEvent(move)
             move.recycle()
         }
 
-        val up = MotionEvent.obtain(start, SystemClock.uptimeMillis(), MotionEvent.ACTION_UP, x2, y2, 0)
-        up.source = InputDevice.SOURCE_TOUCHSCREEN
-        setEventDisplayId(up, displayId)
+        val up = obtainFingerEvent(start, SystemClock.uptimeMillis(), MotionEvent.ACTION_UP, lastX, lastY, 0.22f, displayId)
         val okUp = injectInputEvent(up)
         up.recycle()
 

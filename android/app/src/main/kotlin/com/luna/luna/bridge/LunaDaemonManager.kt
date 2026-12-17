@@ -360,6 +360,48 @@ object LunaDaemonManager {
         }
     }
 
+    private const val PERSISTENT_CONFIG_PATH = "/data/local/tmp/.luna_config.b64"
+
+    fun savePersistentConfig(jsonString: String): JSONObject {
+        val b64 = android.util.Base64.encodeToString(
+            jsonString.toByteArray(Charsets.UTF_8),
+            android.util.Base64.NO_WRAP,
+        )
+        val cmd = "printf '%s' '$b64' > $PERSISTENT_CONFIG_PATH && chmod 600 $PERSISTENT_CONFIG_PATH"
+        if (activeMode != "none") {
+            return call("exec_shell", JSONObject().put("cmd", cmd))
+        }
+        val suPrefix = detectSuPrefix()
+            ?: return JSONObject().put("ok", false).put("error", "No privileged backend active")
+        val res = runCommand(suPrefix + listOf(cmd))
+        return JSONObject().put("ok", res.first == 0)
+    }
+
+    fun loadPersistentConfig(): JSONObject {
+        val cmd = "cat $PERSISTENT_CONFIG_PATH 2>/dev/null || true"
+        val rawB64: String = if (activeMode != "none") {
+            val res = call("exec_shell", JSONObject().put("cmd", cmd))
+            res.optString("stdout", "").trim()
+        } else {
+            val suPrefix = detectSuPrefix()
+                ?: return JSONObject().put("ok", false).put("json", "")
+            val res = runCommand(suPrefix + listOf(cmd))
+            if (res.first == 0) res.second.trim() else ""
+        }
+        if (rawB64.isEmpty()) {
+            return JSONObject().put("ok", false).put("json", "")
+        }
+        return try {
+            val decoded = String(
+                android.util.Base64.decode(rawB64, android.util.Base64.DEFAULT),
+                Charsets.UTF_8,
+            )
+            JSONObject().put("ok", true).put("json", decoded)
+        } catch (e: Throwable) {
+            JSONObject().put("ok", false).put("json", "").put("error", e.message ?: "")
+        }
+    }
+
     private fun waitForDaemon(timeoutMs: Long): Boolean {
         val deadline = System.currentTimeMillis() + timeoutMs
         while (System.currentTimeMillis() < deadline) {

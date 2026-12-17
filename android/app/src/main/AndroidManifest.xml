@@ -17,6 +17,7 @@
         android:label="Luna"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher"
+        android:allowBackup="true"
         android:usesCleartextTraffic="true">
         <activity
             android:name=".MainActivity"

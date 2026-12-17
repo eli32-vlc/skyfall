@@ -45,9 +45,49 @@ class LunaController extends ChangeNotifier {
 
     _eventSub = bridge.events.listen(_handleNativeEvent);
     await refreshStatus();
+    await _restorePersistentStateIfEmpty();
     await _ensureOverlayStarted();
     installedApps = await bridge.listInstalledApps();
     notifyListeners();
+  }
+
+  Future<void> _backupPersistentState() async {
+    if (!apiConfig.isConfigured && memories.isEmpty) return;
+    try {
+      final payload = jsonEncode({
+        'apiConfig': apiConfig.toJson(),
+        'memories': memories,
+      });
+      await bridge.savePersistentConfig(payload);
+    } catch (_) {}
+  }
+
+  Future<void> _restorePersistentStateIfEmpty() async {
+    if (apiConfig.isConfigured) {
+      await _backupPersistentState();
+      return;
+    }
+    try {
+      final res = await bridge.loadPersistentConfig();
+      if (res['ok'] != true) return;
+      final raw = res['json']?.toString() ?? '';
+      if (raw.isEmpty) return;
+      final decoded = jsonDecode(raw) as Map<String, dynamic>;
+      final cfgMap = decoded['apiConfig'];
+      if (cfgMap is Map) {
+        final restored = ApiConfig.fromJson(Map<String, dynamic>.from(cfgMap));
+        if (restored.isConfigured) {
+          apiConfig = restored;
+          await storage.saveApiConfig(restored);
+          notice = 'Restored saved API settings';
+        }
+      }
+      final mems = decoded['memories'];
+      if (mems is List && memories.isEmpty) {
+        memories = mems.map((e) => e.toString()).toList();
+        await storage.saveMemories(memories);
+      }
+    } catch (_) {}
   }
 
   Future<void> _ensureOverlayStarted() async {
@@ -98,6 +138,7 @@ class LunaController extends ChangeNotifier {
       } else {
         await bridge.autoGrantRootPermissions();
         await refreshStatus();
+        await _restorePersistentStateIfEmpty();
         await _ensureOverlayStarted();
       }
       await refreshStatus();
@@ -128,11 +169,17 @@ class LunaController extends ChangeNotifier {
     try {
       preferredMode = 'shizuku';
       await storage.savePreferredMode('shizuku');
+      if (status.shizukuRunning && !status.shizukuPermission) {
+        await bridge.requestShizukuPermission();
+        await Future<void>.delayed(const Duration(milliseconds: 500));
+        await refreshStatus();
+      }
       final res = await bridge.startShizuku();
       if (res['ok'] != true) {
         notice = res['error']?.toString() ?? 'Shizuku activation failed';
       } else {
         await refreshStatus();
+        await _restorePersistentStateIfEmpty();
         await _ensureOverlayStarted();
       }
       await refreshStatus();
@@ -281,6 +328,7 @@ class LunaController extends ChangeNotifier {
     if (trimmed.isEmpty) return;
     memories = [...memories, trimmed];
     await storage.saveMemories(memories);
+    await _backupPersistentState();
     notifyListeners();
   }
 
@@ -289,12 +337,14 @@ class LunaController extends ChangeNotifier {
     final next = List<String>.from(memories)..removeAt(index);
     memories = next;
     await storage.saveMemories(memories);
+    await _backupPersistentState();
     notifyListeners();
   }
 
   Future<void> saveApiConfig(ApiConfig cfg) async {
     apiConfig = cfg;
     await storage.saveApiConfig(cfg);
+    await _backupPersistentState();
     notice = 'Saved';
     notifyListeners();
   }
