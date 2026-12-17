@@ -440,10 +440,11 @@ class LunaOverlayService : Service() {
                 if (newAnswer || previousStatus != currentStatus) startForegroundWithNotif()
                 val unlocked = !getSystemService(android.app.KeyguardManager::class.java).isDeviceLocked
                 val promptArrived = needsResponse && previousStatus != currentStatus
+                val alreadyOpen = expanded
                 if ((promptArrived || newAnswer) && !expanded && !listeningVoice && unlocked) {
                     setBoxExpanded(true, passive = true)
                 }
-                if (newAnswer && hasReply && expanded && !listeningVoice && unlocked &&
+                if (newAnswer && hasReply && alreadyOpen && !listeningVoice && unlocked &&
                     voicePrefs.getBoolean("auto", false)) readReply()
                 refreshUi()
             }
