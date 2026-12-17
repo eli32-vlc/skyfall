@@ -146,7 +146,8 @@ class OpenAiAgent {
   }
 
   Future<void> _waitForLayout(
-    int display, {
+    int display,
+    Stopwatch actionClock, {
     String? package,
     String? beforeTap,
   }) async {
@@ -155,16 +156,21 @@ class OpenAiAgent {
     final launching = package != null;
     final budget = Duration(milliseconds: launching ? 2000 : 1300);
     String? previous;
+    int stableReads = 0;
     await _wait(launching ? 300 : 150);
     while (!_stopped && !_interruptCurrentRequest && clock.elapsed < budget) {
       try {
         final ui = await bridge.dumpUi(display).timeout(budget - clock.elapsed);
         if (ui['displayId'] == display && ui['nodes'] is List) {
           final current = ScreenTargets.layoutOf(ui['nodes'], package: package);
+          stableReads = current == previous ? stableReads + 1 : 1;
           final age = ui['frameAgeMs'];
           final settled =
               age == null ||
-              (age is int && age >= 100 && age <= clock.elapsedMilliseconds);
+              (age is int &&
+                  age >= 0 &&
+                  age <= actionClock.elapsedMilliseconds &&
+                  (age >= 100 || stableReads >= 3));
           if (current != null &&
               current != beforeTap &&
               current == previous &&
@@ -688,6 +694,7 @@ class OpenAiAgent {
             if (useBackgroundDisplay && targetDisplayId > 0) {
               usingBackgroundApp = true;
             }
+            final launchClock = Stopwatch()..start();
             final launch = await bridge.launchApp(pkg, targetDisplayId);
             if (launch['ok'] != true) {
               history.add('Launch failed: ${launch['error'] ?? pkg}');
@@ -700,7 +707,7 @@ class OpenAiAgent {
               emit(run.copyWith(displayId: targetDisplayId));
             }
             if (launch['ok'] == true) {
-              await _waitForLayout(targetDisplayId, package: pkg);
+              await _waitForLayout(targetDisplayId, launchClock, package: pkg);
             }
             break;
 
@@ -723,12 +730,13 @@ class OpenAiAgent {
               'STEP $stepNum: click ${screen.imagePoint(x, y)} $reason',
             );
             emit(run.copyWith(steps: List.from(steps)));
+            final tapClock = Stopwatch()..start();
             final tap = await bridge.tap(captureDisplayId, x, y);
             if (tap['ok'] != true) {
               history.add('Tap failed. Recheck the display.');
             }
             if (tap['ok'] == true && screen.layout != null) {
-              await _waitForLayout(captureDisplayId, beforeTap: screen.layout);
+              await _waitForLayout(captureDisplayId, tapClock, beforeTap: screen.layout);
             } else {
               await _wait(fastMode ? 180 : 350);
             }

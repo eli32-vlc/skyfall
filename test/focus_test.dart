@@ -9,6 +9,7 @@ import 'package:luna/services/openai_agent.dart';
 class _Form extends LunaBridge {
   bool focused = false;
   int transition = 0;
+  int? postTapReads;
   bool moved = false;
   final writes = <String>[];
 
@@ -20,16 +21,21 @@ class _Form extends LunaBridge {
     bool grid = false,
   }) async {
     expect(transition, 0, reason: 'Captured the previous screen');
+    if (postTapReads != null) {
+      expect(postTapReads, lessThanOrEqualTo(5), reason: 'Exhausted polling budget');
+      postTapReads = null;
+    }
     return {'ok': true, 'displayId': displayId};
   }
 
   @override
   Future<Map> dumpUi(int displayId) async {
+    if (postTapReads != null) postTapReads = postTapReads! + 1;
     if (transition > 0) transition--;
     if (transition == 2) focused = true;
     return {
       'displayId': displayId,
-      'frameAgeMs': transition == 0 ? 120 : 10,
+      'frameAgeMs': 10,
       'nodes': [
         {
           'text': 'Query',
@@ -46,6 +52,7 @@ class _Form extends LunaBridge {
   @override
   Future<Map> tap(int displayId, double x, double y) async {
     transition = 4;
+    postTapReads = 0;
     return {'ok': true};
   }
 
