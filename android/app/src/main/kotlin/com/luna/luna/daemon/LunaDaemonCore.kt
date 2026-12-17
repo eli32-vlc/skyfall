@@ -21,13 +21,10 @@ import android.view.MotionEvent
 import android.view.Surface
 import org.json.JSONArray
 import org.json.JSONObject
-import org.xmlpull.v1.XmlPullParser
-import org.xmlpull.v1.XmlPullParserFactory
 import java.io.BufferedReader
 import java.io.ByteArrayOutputStream
 import java.io.InputStreamReader
 import java.io.OutputStreamWriter
-import java.io.StringReader
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.Socket
@@ -607,7 +604,7 @@ class LunaDaemonCore(
             }
             if (bmpCopy != null) {
                 if (withGrid) {
-                    drawCoordinateGrid(bmpCopy, virtualWidth, virtualHeight)
+                    drawCoordinateGrid(bmpCopy, maxWidth)
                 }
                 val encoded = encodeBitmap(bmpCopy, quality, maxWidth)
                 bmpCopy.recycle()
@@ -638,7 +635,7 @@ class LunaDaemonCore(
         val srcW = raw.width
         val srcH = raw.height
         if (withGrid) {
-            drawCoordinateGrid(raw, srcW, srcH)
+            drawCoordinateGrid(raw, maxWidth)
         }
         val encoded = encodeBitmap(raw, quality, maxWidth)
         raw.recycle()
@@ -652,11 +649,13 @@ class LunaDaemonCore(
             .put("jpegBase64", encoded.base64)
     }
 
-    private fun drawCoordinateGrid(bmp: Bitmap, logicalW: Int, logicalH: Int) {
+    private fun drawCoordinateGrid(bmp: Bitmap, maxWidth: Int) {
         try {
             val canvas = android.graphics.Canvas(bmp)
             val w = bmp.width.toFloat()
             val h = bmp.height.toFloat()
+            val logicalW = if (maxWidth > 0) minOf(maxWidth, bmp.width) else bmp.width
+            val logicalH = (h * (logicalW / w)).toInt()
             val step = if (logicalW >= 1000) 200 else 100
             val linePaint = android.graphics.Paint().apply {
                 color = android.graphics.Color.argb(105, 0, 229, 255)
@@ -757,65 +756,15 @@ class LunaDaemonCore(
     }
 
     private fun dumpUi(displayId: Int): JSONObject {
-        val nodes = JSONArray()
-        var resumedActivity = ""
-        val focusRes = runShell("dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity|displayId=$displayId' | head -n 20")
-        resumedActivity = focusRes.stdout.trim()
-
-        if (displayId == 0) {
-            val dumpRes = runShell("uiautomator dump /data/local/tmp/luna_ui.xml && cat /data/local/tmp/luna_ui.xml")
-            val xmlStart = dumpRes.stdout.indexOf("<?xml")
-            if (xmlStart >= 0) {
-                parseUiXml(dumpRes.stdout.substring(xmlStart), nodes)
-            }
+        if (displayId != 0 && displayId != virtualDisplayId) {
+            return JSONObject().put("ok", false).put("error", "Display no longer available")
         }
-
-        return JSONObject()
-            .put("ok", true)
-            .put("displayId", displayId)
-            .put("activity", resumedActivity)
-            .put("nodes", nodes)
-    }
-
-    private fun parseUiXml(xml: String, out: JSONArray) {
-        try {
-            val factory = XmlPullParserFactory.newInstance()
-            val parser = factory.newPullParser()
-            parser.setInput(StringReader(xml))
-            var event = parser.eventType
-            val boundsRegex = Regex("""\[(\d+),(\d+)]\[(\d+),(\d+)]""")
-            while (event != XmlPullParser.END_DOCUMENT && out.length() < 80) {
-                if (event == XmlPullParser.START_TAG && parser.name == "node") {
-                    val text = parser.getAttributeValue(null, "text") ?: ""
-                    val desc = parser.getAttributeValue(null, "content-desc") ?: ""
-                    val clickable = parser.getAttributeValue(null, "clickable") == "true"
-                    val editable = (parser.getAttributeValue(null, "class") ?: "").contains("EditText")
-                    val boundsStr = parser.getAttributeValue(null, "bounds") ?: ""
-                    if (text.isNotEmpty() || desc.isNotEmpty() || clickable || editable) {
-                        val m = boundsRegex.find(boundsStr)
-                        if (m != null) {
-                            val l = m.groupValues[1].toInt()
-                            val t = m.groupValues[2].toInt()
-                            val r = m.groupValues[3].toInt()
-                            val b = m.groupValues[4].toInt()
-                            if (r > l && b > t) {
-                                out.put(
-                                    JSONObject()
-                                        .put("text", text)
-                                        .put("desc", desc)
-                                        .put("clickable", clickable)
-                                        .put("editable", editable)
-                                        .put("cx", (l + r) / 2)
-                                        .put("cy", (t + b) / 2)
-                                        .put("bounds", JSONArray().put(l).put(t).put(r).put(b)),
-                                )
-                            }
-                        }
-                    }
-                }
-                event = parser.next()
-            }
-        } catch (_: Exception) {
+        bypassHiddenApis()
+        return try {
+            JSONObject().put("displayId", displayId).put("ok", true)
+                .put("nodes", DisplayNodes.read(displayId))
+        } catch (e: Exception) {
+            JSONObject().put("ok", false).put("error", (e.cause ?: e).javaClass.simpleName)
         }
     }
 
@@ -921,8 +870,8 @@ class LunaDaemonCore(
     private fun jitter(maxPx: Float): Float = (rng.nextFloat() * 2f - 1f) * maxPx
 
     private fun injectTap(displayId: Int, x: Float, y: Float): JSONObject {
-        val tx = (x + jitter(0.5f)).coerceAtLeast(1f)
-        val ty = (y + jitter(0.5f)).coerceAtLeast(1f)
+        val tx = x
+        val ty = y
         val basePressure = 0.48f + rng.nextFloat() * 0.24f
         val now = SystemClock.uptimeMillis()
 
@@ -933,8 +882,8 @@ class LunaDaemonCore(
         val dwell = 40L + rng.nextInt(32)
         SystemClock.sleep(dwell / 2)
 
-        val mx = (tx + jitter(0.3f)).coerceAtLeast(1f)
-        val my = (ty + jitter(0.3f)).coerceAtLeast(1f)
+        val mx = tx
+        val my = ty
         val move = obtainFingerEvent(now, SystemClock.uptimeMillis(), MotionEvent.ACTION_MOVE, mx, my, basePressure, displayId)
         injectInputEvent(move)
         move.recycle()

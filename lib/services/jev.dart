@@ -235,13 +235,9 @@ class Jev {
           'reason': target,
         };
       default:
-        final node = controls[int.parse((selected as String).substring(4))];
         return {
-          'action': 'click',
-          'x': node['cx'],
-          'y': node['cy'],
-          'nodeLabel': node['label'],
-          'reason': target,
+          'action': 'click_node',
+          'id': int.parse((selected as String).substring(4)) + 1,
         };
     }
   }

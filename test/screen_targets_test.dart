@@ -1,0 +1,99 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:luna/services/luna_bridge.dart';
+import 'package:luna/services/screen_targets.dart';
+
+class _Display extends LunaBridge {
+  int window = 21;
+  int display = 7;
+
+  @override
+  Future<Map> dumpUi(int displayId) async {
+    expect(displayId, 7);
+    return {
+      'displayId': display,
+      'nodes': [
+        {'text': 'Clock', 'cx': 300, 'cy': 120},
+        {
+          'text': 'Timers',
+          'clickable': true,
+          'cx': 541,
+          'cy': 900,
+          'window': window,
+        },
+        {
+          'text': 'secret',
+          'editable': true,
+          'cx': 122,
+          'cy': 900,
+          'password': true,
+        },
+      ],
+    };
+  }
+}
+
+void main() {
+  late _Display phone;
+  late ScreenTargets screen;
+  setUp(() {
+    phone = _Display();
+    screen = ScreenTargets(7, {
+      'sourceWidth': 1080,
+      'sourceHeight': 2400,
+      'width': 720,
+      'height': 1600,
+    });
+  });
+
+  test('the virtual display supplies exact native centers, not rounded grid points', () async {
+    await screen.read(phone);
+    expect(screen.summary, contains('#1 tap "Timers" [360,600]'));
+    expect(screen.summary, isNot(contains('secret')));
+    const click = {'action': 'click_node', 'id': 1};
+    expect((await screen.resolve(click, phone))?['x'], 541);
+    phone.window++;
+    expect(await screen.resolve(click, phone), isNull);
+    phone.display = 0;
+    final other = ScreenTargets(7, {});
+    await other.read(phone);
+    expect(other.summary, isEmpty);
+  });
+
+  test(
+    'scale image coordinates once for taps, long presses and swipes',
+    () async {
+      for (final type in ['tap', 'click', 'long_press']) {
+        final point = await screen.resolve({
+          'action': type,
+          'x': 400,
+          'y': 1500,
+        }, phone);
+        expect([point?['x'], point?['y']], [600, 2250]);
+      }
+      final drag = await screen.resolve({
+        'action': 'swipe',
+        'x1': 240,
+        'y1': 1500,
+        'x2': 460,
+        'y2': 100,
+      }, phone);
+      expect(
+        [drag?['x1'], drag?['y1'], drag?['x2'], drag?['y2']],
+        [360, 2250, 690, 150],
+      );
+    },
+  );
+
+  test('bad points and unknown IDs do not dispatch', () async {
+    for (final x in [-1, 720, double.nan, double.infinity]) {
+      expect(
+        await screen.resolve({'action': 'click', 'x': x, 'y': 0}, phone),
+        isNull,
+      );
+    }
+    expect(
+      await screen.resolve({'action': 'click_node', 'id': 1}, phone),
+      isNull,
+    );
+  });
+}

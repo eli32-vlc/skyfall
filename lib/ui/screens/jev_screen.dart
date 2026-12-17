@@ -99,7 +99,7 @@ class _JevScreenState extends State<JevScreen> {
                   LunaToggleTile(
                     icon: LucideIcons.scan,
                     title: 'Share screenshots',
-                    subtitle: 'Needed for Jev on the background display',
+                    subtitle: 'Let Jev locate controls missing from Android’s list',
                     value: images,
                     onChanged: (value) => setState(() => images = value),
                   ),
