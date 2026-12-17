@@ -1670,10 +1670,15 @@ class LunaOverlayService : Service() {
                 cleanStep.equals("paused", ignoreCase = true) -> "Paused"
                 else -> cleanStep.replaceFirstChar { it.uppercase() }
             }
-            val (bgHex, dotHex, textHex) = when (currentStatus) {
-                "error", "stopped" -> Triple("#FEE2E2", "#DC2626", "#991B1B")
-                "paused", "confirm" -> Triple("#FEF3C7", "#D97706", "#92400E")
-                "done" -> Triple("#DCFCE7", "#15803D", "#14532D")
+            val isErrOrStop = currentStatus == "error" ||
+                currentStatus == "stopped" ||
+                cleanStep.equals("stopped", ignoreCase = true) ||
+                cleanStep.contains("error", ignoreCase = true) ||
+                cleanStep.contains("failed", ignoreCase = true)
+            val (bgHex, dotHex, textHex) = when {
+                isErrOrStop -> Triple("#FEE2E2", "#DC2626", "#991B1B")
+                currentStatus == "paused" || currentStatus == "confirm" -> Triple("#FEF3C7", "#D97706", "#92400E")
+                currentStatus == "done" -> Triple("#DCFCE7", "#15803D", "#14532D")
                 else -> Triple("#E6F4F1", "#0F766E", "#0B3D38")
             }
             statusBadgeContainer?.background = roundRect(Color.parseColor(bgHex), dp(12))

@@ -34,27 +34,44 @@ class LunaVoiceInteractionSession(context: Context) : VoiceInteractionSession(co
     override fun onShow(args: Bundle?, showFlags: Int) {
         super.onShow(args, showFlags)
         triggerLunaOverlay(context)
-        hide()
+        // Delay hide slightly so Android keeps the assistant FGS exemption alive while LunaOverlayService starts
+        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+            try {
+                hide()
+            } catch (_: Throwable) {
+            }
+        }, 250)
     }
 
     companion object {
         fun triggerLunaOverlay(context: Context) {
             if (Settings.canDrawOverlays(context)) {
-                val startIntent = Intent(context, LunaOverlayService::class.java).apply {
-                    action = LunaOverlayService.ACTION_START
-                    putExtra("expand", true)
+                try {
+                    val startIntent = Intent(context, LunaOverlayService::class.java).apply {
+                        action = LunaOverlayService.ACTION_START
+                        putExtra("expand", true)
+                    }
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                        context.startForegroundService(startIntent)
+                    } else {
+                        context.startService(startIntent)
+                    }
+                    LunaOverlayService.setExpanded(context, true)
+                    return
+                } catch (_: Throwable) {
+                    // Fallback through translucent LunaAssistActivity if OEM blocked direct background FGS start
                 }
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                    context.startForegroundService(startIntent)
-                } else {
-                    context.startService(startIntent)
-                }
-                LunaOverlayService.setExpanded(context, true)
-            } else {
-                val intent = Intent(context, MainActivity::class.java).apply {
+            }
+            val intent = Intent(context, LunaAssistActivity::class.java).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            }
+            try {
+                context.startActivity(intent)
+            } catch (_: Throwable) {
+                val main = Intent(context, MainActivity::class.java).apply {
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
                 }
-                context.startActivity(intent)
+                context.startActivity(main)
             }
         }
     }

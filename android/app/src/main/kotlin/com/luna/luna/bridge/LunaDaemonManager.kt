@@ -175,12 +175,12 @@ object LunaDaemonManager {
             "case \"$(settings get secure voice_recognition_service 2>/dev/null)\" in *com.luna.luna*) settings delete secure voice_recognition_service 2>/dev/null || true;; esac"
         }
         val script = listOf(
-            "cmd role add-role-holder --user 0 android.app.role.ASSISTANT $pkg 2>/dev/null || true",
             "settings put secure assistant $component",
             "settings put secure voice_interaction_service $component",
             repairRecogCmd,
             "settings put secure assist_structure_enabled 1 2>/dev/null || true",
             "appops set $pkg SYSTEM_ALERT_WINDOW allow 2>/dev/null || true",
+            "cmd role add-role-holder --user 0 android.app.role.ASSISTANT $pkg 2>/dev/null || true",
         ).joinToString(" && ")
 
         if (activeMode != "none") {
@@ -205,11 +205,12 @@ object LunaDaemonManager {
 
     fun isPowerButtonTriggerEnabled(context: Context): Boolean {
         return try {
-            android.provider.Settings.Global.getInt(
+            val powerMode = android.provider.Settings.Global.getInt(
                 context.contentResolver,
                 "power_button_long_press",
                 1,
-            ) == 5
+            )
+            powerMode == 5 && isDefaultAssistant(context)
         } catch (_: Throwable) {
             false
         }
@@ -245,7 +246,6 @@ object LunaDaemonManager {
         }
         val script = if (enabled) {
             listOf(
-                "cmd role add-role-holder --user 0 android.app.role.ASSISTANT $pkg 2>/dev/null || true",
                 "settings put secure assistant $component",
                 "settings put secure voice_interaction_service $component",
                 repairRecogCmd,
@@ -254,6 +254,7 @@ object LunaDaemonManager {
                 "settings put global power_button_long_press 5",
                 "settings put global power_button_long_press_for_assistant 1 2>/dev/null || true",
                 "settings put secure long_press_power_for_assistant 1 2>/dev/null || true",
+                "cmd role add-role-holder --user 0 android.app.role.ASSISTANT $pkg 2>/dev/null || true",
             ).joinToString(" && ")
         } else {
             listOf(
