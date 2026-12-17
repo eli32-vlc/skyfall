@@ -179,7 +179,15 @@ class SetupTab extends StatelessWidget {
                   subtitle: c.status.micPermission
                       ? 'English · Sends when you pause'
                       : 'Allow microphone access',
-                  onTap: c.status.micPermission ? c.bridge.appSettings : c.requestMicPermission,
+                  onTap: c.status.micPermission
+                      ? c.bridge.appSettings
+                      : c.requestMicPermission,
+                  trailing: c.status.micPermission
+                      ? null
+                      : TextButton(
+                          onPressed: c.bridge.appSettings,
+                          child: const Text('Settings'),
+                        ),
                 ),
               ],
             ],

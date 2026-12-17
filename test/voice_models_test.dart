@@ -73,5 +73,22 @@ void main() {
     expect(find.text('Moonshine v2'), findsOneWidget);
     expect(find.text('Pocket TTS'), findsOneWidget);
     expect(controller.autoSpeak, isTrue);
+    calls.clear();
+    for (var i = 0; i < 2; i++) {
+      await tester.tap(find.text('Moonshine v2'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.pumpAndSettle();
+    }
+    await tester.tap(find.text('Settings'));
+    await tester.pumpAndSettle();
+    expect(
+      calls,
+      containsAllInOrder([
+        'requestMicPermission',
+        'requestMicPermission',
+        'appSettings',
+      ]),
+    );
   });
 }
