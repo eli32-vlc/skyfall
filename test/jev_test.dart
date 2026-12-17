@@ -43,6 +43,7 @@ void main() {
     'offline',
     'disabled',
     'uncertain',
+    'wait',
   ]) {
     test('Jev uses its own endpoint and key: $scenario', () async {
       final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
@@ -75,7 +76,7 @@ void main() {
               'answers': {
                 'next': {
                   'type': 'choice',
-                  'choice': 'item0',
+                  'choice': scenario == 'wait' ? 'wait' : 'item0',
                   'confidence': scenario == 'uncertain' ? .5 : .99,
                 },
               },

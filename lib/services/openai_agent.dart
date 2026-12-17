@@ -447,7 +447,7 @@ class OpenAiAgent {
               }
               if (jevConfig?.call() == jev) {
                 plan = choice;
-                if (choice['action'] != 'click') jevTarget = target;
+                history.add('Jev selected ${choice['action']} for "$target". Check progress before delegating again.');
               }
             }
           } catch (_) {
