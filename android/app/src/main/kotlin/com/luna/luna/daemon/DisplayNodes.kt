@@ -78,10 +78,14 @@ internal object DisplayNodes {
                     value.replaceRange(minOf(start, end), maxOf(start, end), text)
                 else -> return@inspect false
             }
+            // A length filter on a whole-field replacement would trim the existing suffix.
+            val limit = node.maxTextLength
+            if (limit >= 0 && updated.length > limit) return@inspect false
             // Address the checked field, never whichever app receives a global key event.
-            node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply {
+            val accepted = node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply {
                 putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, updated)
             })
+            accepted && node.refresh() && node.text?.toString() == updated
         } == true
     }
 
