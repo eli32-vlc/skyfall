@@ -68,6 +68,8 @@ class LunaBridge {
 
   Future<String?> previewVoice() => _channel.invokeMethod<String>('previewVoice');
   Future<void> stopSpeech() => _channel.invokeMethod<void>('stopSpeech');
+  Future<bool> voiceModels([bool? enabled]) async =>
+      await _channel.invokeMethod<bool>('voiceModels', {'enabled': enabled}) ?? false;
   Future<bool> autoSpeak([bool? enabled]) async =>
       await _channel.invokeMethod<bool>('autoSpeak', {'enabled': enabled}) ?? false;
   Future<bool> addTile() async => await _channel.invokeMethod<bool>('addTile') ?? false;

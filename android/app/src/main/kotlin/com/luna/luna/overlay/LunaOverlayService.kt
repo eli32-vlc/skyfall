@@ -10,6 +10,7 @@ import android.content.Intent
 import android.content.SharedPreferences
 import android.content.res.ColorStateList
 import com.luna.luna.voice.SpeechPlayer
+import com.luna.luna.voice.VoiceModels
 import com.luna.luna.voice.DictationActivity
 import com.luna.luna.assistant.LunaAssistActivity
 import android.app.PendingIntent
@@ -354,6 +355,7 @@ class LunaOverlayService : Service() {
     private lateinit var readAloud: android.widget.Switch
     private val voiceChanges = SharedPreferences.OnSharedPreferenceChangeListener { prefs, key ->
         if (key == "auto") readAloud.isChecked = prefs.getBoolean(key, false)
+        if (key == VoiceModels.KEY) refreshUi()
     }
     private var headerTitle: TextView? = null
     private var statusBadgeContainer: LinearLayout? = null
@@ -1040,7 +1042,7 @@ class LunaOverlayService : Service() {
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
                 val hasText = !s.isNullOrBlank()
                 sendBtn.visibility = if (hasText) View.VISIBLE else View.GONE
-                micBtnView?.visibility = if (hasText) View.GONE else View.VISIBLE
+                micBtnView?.visibility = if (hasText || !VoiceModels.enabled(this@LunaOverlayService)) View.GONE else View.VISIBLE
                 sendBtn.background = roundRect(
                     Color.parseColor(if (hasText) "#225DD9" else "#CBD9D5"),
                     dp(99),
@@ -1118,7 +1120,7 @@ class LunaOverlayService : Service() {
             SpeechPlayer.stop()
             return
         }
-        if (listeningVoice || !hasReply) return
+        if (listeningVoice || !hasReply || !VoiceModels.enabled(this)) return
         val spoken = currentResult.replace("\\n", "\n")
             .replace(Regex("(?s)```.*?```"), " ")
             .replace(Regex("!?\\[([^]]+)]\\([^)]+\\)"), "$1")
@@ -1141,7 +1143,7 @@ class LunaOverlayService : Service() {
     }
 
     private fun startVoiceInput() {
-        if (listeningVoice) return
+        if (listeningVoice || !VoiceModels.enabled(this)) return
         SpeechPlayer.stop()
         hideKeyboard()
         showMessage(null)
@@ -1321,7 +1323,10 @@ class LunaOverlayService : Service() {
 
         resultTextView?.visibility = if (hasResult) View.VISIBLE else View.GONE
         replyActionsRow?.visibility = if (hasResult) View.VISIBLE else View.GONE
-        listenButton?.visibility = if (hasReply) View.VISIBLE else View.GONE
+        val voiceEnabled = VoiceModels.enabled(this)
+        readAloud.visibility = if (voiceEnabled) View.VISIBLE else View.GONE
+        micBtnView?.visibility = if (voiceEnabled && inputField?.text.isNullOrBlank()) View.VISIBLE else View.GONE
+        listenButton?.visibility = if (voiceEnabled && hasReply) View.VISIBLE else View.GONE
         if (hasResult && rendered != cleanResult) {
             rendered = cleanResult
             resultTextView?.text = renderMarkdown(cleanResult)

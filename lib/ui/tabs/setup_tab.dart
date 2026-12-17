@@ -120,36 +120,48 @@ class SetupTab extends StatelessWidget {
         LunaSectionCard(
           child: Column(
             children: [
-              LunaSettingTile(
-                icon: LucideIcons.audioLines,
-                title: 'Pocket TTS',
-                subtitle:
-                    c.voiceError ??
-                    (c.previewing
-                        ? (c.speaking ? 'Playing preview' : 'Preparing voice…')
-                        : 'English · On device'),
-                trailing: FilledButton.tonal(
-                  onPressed: c.togglePreview,
-                  child: Text(c.previewing ? 'Stop' : 'Preview'),
-                ),
-              ),
-              const Divider(indent: 56),
               LunaToggleTile(
-                icon: LucideIcons.volume2,
-                title: 'Read replies aloud',
-                subtitle: 'When the card is open',
-                value: c.autoSpeak,
-                onChanged: c.setAutoSpeak,
+                icon: LucideIcons.cpu,
+                title: 'On-device models',
+                subtitle: c.voiceModelsEnabled
+                    ? 'Turn off to free voice model memory'
+                    : 'Pocket TTS and Moonshine are off',
+                value: c.voiceModelsEnabled,
+                onChanged: c.setVoiceModels,
               ),
-              const Divider(indent: 56),
-              LunaSettingTile(
-                icon: LucideIcons.mic,
-                title: 'Moonshine v2',
-                subtitle: c.status.micPermission
-                    ? 'English · Sends when you pause'
-                    : 'Microphone access is off',
-                onTap: c.bridge.appSettings,
-              ),
+              if (c.voiceModelsEnabled) ...[
+                const Divider(indent: 56),
+                LunaSettingTile(
+                  icon: LucideIcons.audioLines,
+                  title: 'Pocket TTS',
+                  subtitle:
+                      c.voiceError ??
+                      (c.previewing
+                          ? (c.speaking ? 'Playing preview' : 'Preparing voice…')
+                          : 'English · On device'),
+                  trailing: FilledButton.tonal(
+                    onPressed: c.togglePreview,
+                    child: Text(c.previewing ? 'Stop' : 'Preview'),
+                  ),
+                ),
+                const Divider(indent: 56),
+                LunaToggleTile(
+                  icon: LucideIcons.volume2,
+                  title: 'Read replies aloud',
+                  subtitle: 'When the card is open',
+                  value: c.autoSpeak,
+                  onChanged: c.setAutoSpeak,
+                ),
+                const Divider(indent: 56),
+                LunaSettingTile(
+                  icon: LucideIcons.mic,
+                  title: 'Moonshine v2',
+                  subtitle: c.status.micPermission
+                      ? 'English · Sends when you pause'
+                      : 'Microphone access is off',
+                  onTap: c.bridge.appSettings,
+                ),
+              ],
             ],
           ),
         ),

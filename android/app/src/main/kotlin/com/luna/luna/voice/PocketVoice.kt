@@ -93,7 +93,14 @@ object SpeechPlayer {
         callback?.invoke(null)
     }
 
+    fun stopAndUnload() {
+        stop()
+        main.removeCallbacks(unload)
+        unload.run()
+    }
+
     fun speak(context: Context, text: String, started: () -> Unit, finished: (String?) -> Unit) {
+        if (!VoiceModels.enabled(context)) return finished("On-device models are off.")
         stop()
         val id = session
         val app = context.applicationContext
@@ -111,7 +118,7 @@ object SpeechPlayer {
             var track: AudioTrack? = null
             var error: String? = null
             try {
-                if (id != session) return@execute
+                if (id != session || !VoiceModels.enabled(app)) return@execute
                 val voice = model ?: PocketVoice(app.assets).also { model = it }
                 if (id != session) return@execute
                 val format = AudioFormat.ENCODING_PCM_FLOAT

@@ -47,15 +47,17 @@ class PermissionsOnboardingScreen extends StatelessWidget {
                           actionLabel: 'Allow',
                           onAction: () => c.bridge.requestOverlayPermission(),
                         ),
-                        const Divider(indent: 56),
-                        _PermRow(
-                          icon: LucideIcons.mic,
-                          title: 'Microphone',
-                          subtitle: 'Transcribe English on this device',
-                          granted: st.micPermission,
-                          actionLabel: 'Allow',
-                          onAction: () => c.requestMicPermission(),
-                        ),
+                        if (c.voiceModelsEnabled) ...[
+                          const Divider(indent: 56),
+                          _PermRow(
+                            icon: LucideIcons.mic,
+                            title: 'Microphone',
+                            subtitle: 'Transcribe English on this device',
+                            granted: st.micPermission,
+                            actionLabel: 'Allow',
+                            onAction: () => c.requestMicPermission(),
+                          ),
+                        ],
                         const Divider(indent: 56),
                         _PermRow(
                           icon: LucideIcons.bell,

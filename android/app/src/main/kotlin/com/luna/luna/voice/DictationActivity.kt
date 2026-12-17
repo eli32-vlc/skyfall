@@ -34,6 +34,7 @@ class DictationActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (!VoiceModels.enabled(this)) return complete("")
         window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
         window.setDimAmount(0.22f)
         val root = FrameLayout(this)
@@ -107,6 +108,7 @@ class DictationActivity : Activity() {
     }
 
     private fun listen() {
+        if (completed || !VoiceModels.enabled(this)) return complete("")
         title.text = "Starting microphone…"
         transcript.text = "Speak in English. Pausing sends your request."
         waveform.visibility = View.VISIBLE
@@ -131,6 +133,7 @@ class DictationActivity : Activity() {
     }
 
     private fun fail(code: Int) {
+        if (!VoiceModels.enabled(this)) return complete("")
         val permission = code == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS
         val unavailable = code == SpeechRecognizer.ERROR_RECOGNIZER_BUSY
         title.text = when {

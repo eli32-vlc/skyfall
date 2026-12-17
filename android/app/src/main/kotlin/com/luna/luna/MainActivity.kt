@@ -12,6 +12,7 @@ import android.provider.Settings
 import com.luna.luna.bridge.LunaDaemonManager
 import com.luna.luna.overlay.LunaOverlayService
 import com.luna.luna.voice.SpeechPlayer
+import com.luna.luna.voice.VoiceModels
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.embedding.engine.dart.DartExecutor
@@ -173,6 +174,10 @@ private class LunaRuntime(context: Context) : ContextWrapper(context) {
                 "stopSpeech" -> {
                     SpeechPlayer.stop()
                     result.success(true)
+                }
+                "voiceModels" -> {
+                    call.argument<Boolean>("enabled")?.let { VoiceModels.setEnabled(this, it) }
+                    result.success(VoiceModels.enabled(this))
                 }
                 "autoSpeak" -> {
                     val prefs = getSharedPreferences("voice", MODE_PRIVATE)

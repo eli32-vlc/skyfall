@@ -2,6 +2,7 @@ package com.luna.luna.voice
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.content.SharedPreferences
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
@@ -89,6 +90,13 @@ class Dictation(
 ) {
     private val app = context.applicationContext
     private val main = Handler(Looper.getMainLooper())
+    private val prefs = app.getSharedPreferences("voice", Context.MODE_PRIVATE)
+    private val modelSwitch = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (key == VoiceModels.KEY && !VoiceModels.enabled(app) && !cancelled) {
+            cancel()
+            error(SpeechRecognizer.ERROR_CLIENT)
+        }
+    }
     @Volatile private var cancelled = false
     @Volatile private var finishing = false
     fun cancel() { cancelled = true }
@@ -99,12 +107,17 @@ class Dictation(
 
     @SuppressLint("MissingPermission")
     fun start() {
+        if (!VoiceModels.enabled(app)) {
+            main.post { if (!cancelled) error(SpeechRecognizer.ERROR_CLIENT) }
+            return
+        }
+        prefs.registerOnSharedPreferenceChangeListener(modelSwitch)
         SpeechPlayer.stop()
         executor.execute {
             var recorder: AudioRecord? = null
             var decoder: EnglishDecoder? = null
             try {
-                if (cancelled) return@execute
+                if (cancelled || !VoiceModels.enabled(app)) return@execute
                 val english = EnglishDecoder(app)
                 decoder = english
                 if (cancelled) return@execute
@@ -147,6 +160,7 @@ class Dictation(
             } catch (_: LinkageError) {
                 deliver { error(SpeechRecognizer.ERROR_RECOGNIZER_BUSY) }
             } finally {
+                prefs.unregisterOnSharedPreferenceChangeListener(modelSwitch)
                 recorder?.release()
                 decoder?.close()
             }

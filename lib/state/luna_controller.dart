@@ -34,6 +34,7 @@ class LunaController extends ChangeNotifier {
   bool onboardingDone = true;
   bool initialized = false;
   bool autoSpeak = false;
+  bool voiceModelsEnabled = true;
   bool previewing = false;
   bool speaking = false;
   String? voiceError;
@@ -50,6 +51,7 @@ class LunaController extends ChangeNotifier {
   Future<void> init() async {
     onboardingDone = await storage.loadOnboardingDone();
     fastMode = await storage.loadFastMode();
+    voiceModelsEnabled = await bridge.voiceModels();
     autoSpeak = await bridge.autoSpeak();
     apiConfig = await storage.loadApiConfig();
     try {
@@ -90,12 +92,22 @@ class LunaController extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> setVoiceModels(bool enabled) async {
+    voiceModelsEnabled = await bridge.voiceModels(enabled);
+    if (!voiceModelsEnabled) {
+      speaking = previewing = false;
+      voiceError = null;
+    }
+    notifyListeners();
+  }
+
   Future<void> setAutoSpeak(bool value) async {
     autoSpeak = await bridge.autoSpeak(value);
     notifyListeners();
   }
 
   Future<void> togglePreview() async {
+    if (!voiceModelsEnabled) return;
     if (previewing) return bridge.stopSpeech();
     previewing = true;
     voiceError = null;
