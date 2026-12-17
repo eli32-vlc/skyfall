@@ -31,19 +31,20 @@ internal object DisplayNodes {
             } else {
                 automation.windows
             }
-            val top = windows.filter { it.type == AccessibilityWindowInfo.TYPE_APPLICATION }
-                .maxByOrNull { it.layer }
-            top?.root?.let { root ->
+            // A non-focusable suggestions popup can sit above the active search field.
+            val app = windows.filter { it.type == AccessibilityWindowInfo.TYPE_APPLICATION }
+                .maxWithOrNull(compareBy({ it.isFocused }, { it.layer }))
+            app?.root?.let { root ->
                 val covered = Region()
                 for (other in windows) {
-                    if (other.layer <= top.layer) continue
+                    if (other.layer <= app.layer) continue
                     if (Build.VERSION.SDK_INT >= 30) {
                         covered.op(Region().also { other.getRegionInScreen(it) }, Region.Op.UNION)
                     } else {
                         covered.union(Rect().also { other.getBoundsInScreen(it) })
                     }
                 }
-                return AppWindow(top, root, covered)
+                return AppWindow(app, root, covered)
             }
             if (SystemClock.uptimeMillis() >= deadline) return null
             SystemClock.sleep(35)
