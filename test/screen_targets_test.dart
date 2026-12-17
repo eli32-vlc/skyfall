@@ -5,6 +5,7 @@ import 'package:luna/services/screen_targets.dart';
 class _Display extends LunaBridge {
   int window = 21;
   int display = 7;
+  List<Map> fields = [];
 
   @override
   Future<Map> dumpUi(int displayId) async {
@@ -12,6 +13,7 @@ class _Display extends LunaBridge {
     return {
       'displayId': display,
       'nodes': [
+        ...fields,
         {'text': 'Clock', 'cx': 300, 'cy': 120},
         {
           'text': 'Timers',
@@ -116,6 +118,38 @@ void main() {
         541,
       );
     }
+  });
+
+  test('only a single focused non-password editor enables typing', () async {
+    const editor = {
+      'text': 'Search',
+      'editable': true,
+      'focused': true,
+      'fieldKey': 'local-only',
+      'cx': 33,
+      'cy': 54,
+    };
+    for (final invalid in [
+      {...editor, 'password': true},
+      {...editor, 'focused': false},
+      {...editor, 'editable': false},
+      {...editor, 'fieldKey': ''},
+    ]) {
+      phone.fields = [invalid];
+      final observed = ScreenTargets(7, {});
+      await observed.read(phone);
+      expect(observed.fieldKey, isNull);
+      expect(observed.focusedId, isNull);
+    }
+    phone.fields = [editor, editor];
+    final ambiguous = ScreenTargets(7, {});
+    await ambiguous.read(phone);
+    expect(ambiguous.fieldKey, isNull);
+    phone.fields = [editor];
+    await screen.read(phone);
+    expect(screen.focusedId, 1);
+    expect(screen.fieldKey, 'local-only');
+    expect(screen.summary, isNot(contains('local-only')));
   });
 
   test('bad points and unknown IDs do not dispatch', () async {

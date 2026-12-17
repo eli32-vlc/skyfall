@@ -8,6 +8,7 @@ class ScreenTargets {
   final int width, height, sourceWidth, sourceHeight;
   final List<Map<String, dynamic>> controls = [];
   final List<String> _lines = [];
+  final _focusedFields = <int, String>{};
 
   ScreenTargets(this.display, Map frame)
     : _hasImage =
@@ -19,6 +20,9 @@ class ScreenTargets {
       height = frame['height'] ?? frame['sourceHeight'] ?? 1280;
 
   String get summary => _lines.join('; ');
+  int? get focusedId =>
+      _focusedFields.length == 1 ? _focusedFields.keys.single : null;
+  String? get fieldKey => _focusedFields[focusedId];
 
   String imagePoint(double x, double y) =>
       '(${(x * width / sourceWidth).floor()},${(y * height / sourceHeight).floor()})';
@@ -60,6 +64,13 @@ class ScreenTargets {
               if (node[edge] is int) edge: node[edge],
           });
           prefix = '#${controls.length} ${editable ? 'edit' : 'tap'} ';
+          final key = node['fieldKey'];
+          if (editable &&
+              node['focused'] == true &&
+              key is String &&
+              key.isNotEmpty) {
+            _focusedFields[controls.length] = key;
+          }
         }
         final location = _hasImage
             ? ' [${x * width ~/ sourceWidth},${y * height ~/ sourceHeight}]'

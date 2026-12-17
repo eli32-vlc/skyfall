@@ -426,6 +426,7 @@ class OpenAiAgent {
             screenW: screen.width,
             screenH: screen.height,
             controlCount: controls.length,
+            focusedId: screen.focusedId,
             jpegBase64: jpegB64,
             uiSummary: uiSummary,
             appIndexText: appIndexText,
@@ -492,7 +493,7 @@ class OpenAiAgent {
         );
       }
       // A model can return parallel tool calls, including a speculative done.
-      // Require a fresh observation after every interaction except click + type.
+      // Never send text based on a tap alone. Wait for Android to report focus.
       final actionList = proposed
           .takeWhile((a) => a['action'] == 'update_todo')
           .toList();
@@ -507,11 +508,6 @@ class OpenAiAgent {
           continue;
         }
         actionList.add(resolved);
-        if (resolved['action'] == 'click' &&
-            next + 1 < proposed.length &&
-            proposed[next + 1]['action'] == 'type') {
-          actionList.add(proposed[next + 1]);
-        }
       }
       const inputActions = {
         'tap',
@@ -531,47 +527,6 @@ class OpenAiAgent {
             (a) => inputActions.contains(a['action']?.toString().toLowerCase()),
           )) {
         history.add('Input skipped: no screen or UI nodes available.');
-        continue;
-      }
-
-      // Check if we can execute a pure input batch in one daemon round-trip
-      final canNativeBatch =
-          actionList.length == 2 &&
-          actionList.first['action'] == 'click' &&
-          actionList.last['action'] == 'type';
-
-      if (canNativeBatch) {
-        stepNum++;
-        final batchPayload = actionList.map((a) {
-          final t = a['action'] as String;
-          if (t == 'key') {
-            return {'type': 'key', 'keyCode': _resolveKeyCode(a['key'])};
-          }
-          return {...a, 'type': t};
-        }).toList();
-        final summary = actionList
-            .map((a) => '${a['action']}(${a['label'] ?? a['text'] ?? ''})')
-            .join(' -> ');
-        steps.add(
-          AgentStep(
-            index: stepNum,
-            action: 'batch',
-            detail: summary,
-            timestamp: DateTime.now(),
-          ),
-        );
-        history.add('STEP $stepNum: batch $summary');
-        emit(run.copyWith(steps: List.from(steps)));
-        final batch = await bridge.daemonCall('batch', {
-          'displayId': captureDisplayId,
-          'actions': batchPayload,
-        });
-        if (batch['ok'] != true) {
-          history.add('Batch failed. Check current focus before typing.');
-        }
-        await Future<void>.delayed(
-          Duration(milliseconds: fastMode ? 180 : 350),
-        );
         continue;
       }
 
@@ -783,7 +738,24 @@ class OpenAiAgent {
 
           case 'type':
           case 'text':
-            final text = act['text'] as String? ?? '';
+            final fieldKey = screen.fieldKey;
+            final text = act['text'];
+            if (fieldKey == null ||
+                text is! String ||
+                text.isEmpty ||
+                (act['id'] != null && act['id'] != screen.focusedId)) {
+              history.add(
+                'Typing skipped. Focus the intended editable field first.',
+              );
+              break;
+            }
+            final write = await bridge.text(captureDisplayId, text, fieldKey);
+            if (write['ok'] != true) {
+              history.add(
+                'Typing not confirmed. Focus or content changed, or the field rejected editing. Check before retrying.',
+              );
+              break;
+            }
             steps.add(
               AgentStep(
                 index: stepNum,
@@ -794,7 +766,6 @@ class OpenAiAgent {
             );
             history.add('STEP $stepNum: type "$text"');
             emit(run.copyWith(steps: List.from(steps)));
-            await bridge.text(captureDisplayId, text);
             await Future<void>.delayed(
               Duration(milliseconds: fastMode ? 150 : 300),
             );
@@ -961,6 +932,7 @@ class OpenAiAgent {
     required int screenW,
     required int screenH,
     required int controlCount,
+    required int? focusedId,
     required String jpegBase64,
     required String uiSummary,
     required String appIndexText,
@@ -988,7 +960,7 @@ class OpenAiAgent {
         '1. Start by calling update_todo to plan concise steps (you may pair update_todo with your first action).',
       )
       ..writeln(
-        '2. Take ONE verified UI action per turn so you see the updated screen before clicking again. Only batch click+type when tapping a visible text field and typing into it.',
+        '2. Take ONE action per turn. Tap a field, then wait for a new observation. Use type only when Input focus identifies the intended field. Never tap keyboard keys to enter text. If focus cannot be verified, ask the user to take over.',
       )
       ..writeln(
         '3. STOP IMMEDIATELY and call done as soon as the user goal is achieved. Never perform extra unsolicited actions or keep clicking after the goal is complete.',
@@ -1004,7 +976,11 @@ class OpenAiAgent {
       ..writeln(
         '- {"action":"swipe","x1":360,"y1":900,"x2":360,"y2":300,"durationMs":180}',
       )
-      ..writeln('- {"action":"type","text":"hello"}')
+      ..writeln(
+        focusedId == null
+            ? '- type unavailable: no verified editable field.'
+            : '- {"action":"type","text":"hello"} inserts into #$focusedId.',
+      )
       ..writeln('- {"action":"key","key":"back|home|enter|delete"}')
       ..writeln('- {"action":"wait","ms":500}')
       ..writeln('- {"action":"take_notes","note":"fact to remember"}')
@@ -1080,6 +1056,11 @@ class OpenAiAgent {
     if (uiSummary.isNotEmpty) {
       userText.writeln('UI nodes: $uiSummary');
     }
+    userText.writeln(
+      focusedId == null
+          ? 'Input focus: no verified editable field.'
+          : 'Input focus: #$focusedId (editable).',
+    );
 
     final content = <Map<String, dynamic>>[
       {'type': 'text', 'text': userText.toString()},
@@ -1107,6 +1088,15 @@ class OpenAiAgent {
       if (!reportOnly)
         'tools': [
           ..._toolDefinitions,
+          if (focusedId != null)
+            _tool(
+              'type',
+              'Insert text into the focused field #$focusedId, replacing any selected text.',
+              {
+                'text': {'type': 'string', 'minLength': 1},
+              },
+              ['text'],
+            ),
           if (controlCount > 0)
             _tool(
               'click_node',
@@ -1321,14 +1311,6 @@ class OpenAiAgent {
         'durationMs': {'type': 'integer'},
       },
       ['x1', 'y1', 'x2', 'y2'],
-    ),
-    _tool(
-      'type',
-      'Type text into the focused input field',
-      {
-        'text': {'type': 'string'},
-      },
-      ['text'],
     ),
     _tool(
       'key',

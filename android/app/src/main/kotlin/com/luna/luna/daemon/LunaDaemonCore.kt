@@ -19,7 +19,6 @@ import android.view.KeyCharacterMap
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.Surface
-import org.json.JSONArray
 import org.json.JSONObject
 import java.io.BufferedReader
 import java.io.ByteArrayOutputStream
@@ -189,53 +188,10 @@ class LunaDaemonCore(
             }
 
             "text" -> {
-                val displayId = params.optInt("displayId", 0)
-                val text = params.getString("text")
-                injectText(displayId, text)
-            }
-
-            "batch" -> {
-                val displayId = params.optInt("displayId", 0)
-                val actions = params.optJSONArray("actions") ?: JSONArray()
-                val results = JSONArray()
-                for (i in 0 until actions.length()) {
-                    val act = actions.getJSONObject(i)
-                    val type = act.optString("type")
-                    val r = when (type) {
-                        "click", "tap" -> injectTap(
-                            displayId,
-                            act.getDouble("x").toFloat(),
-                            act.getDouble("y").toFloat(),
-                        )
-                        "long_press" -> injectLongPress(
-                            displayId,
-                            act.getDouble("x").toFloat(),
-                            act.getDouble("y").toFloat(),
-                            act.optLong("durationMs", 500L),
-                        )
-                        "swipe" -> injectSwipe(
-                            displayId,
-                            act.getDouble("x1").toFloat(),
-                            act.getDouble("y1").toFloat(),
-                            act.getDouble("x2").toFloat(),
-                            act.getDouble("y2").toFloat(),
-                            act.optLong("durationMs", 180L),
-                        )
-                        "type", "text" -> injectText(displayId, act.optString("text", ""))
-                        "key" -> injectKey(displayId, act.getInt("keyCode"))
-                        "wait" -> {
-                            SystemClock.sleep(act.optLong("ms", 250L).coerceIn(50L, 5000L))
-                            JSONObject().put("ok", true)
-                        }
-                        else -> JSONObject().put("ok", false).put("error", "unsupported batch action: $type")
-                    }
-                    results.put(r)
-                    if (!r.optBoolean("ok")) return JSONObject().put("ok", false).put("results", results)
-                    if (i + 1 < actions.length() && type != "wait") {
-                        SystemClock.sleep(60L)
-                    }
-                }
-                JSONObject().put("ok", true).put("results", results)
+                val displayId = params.getInt("displayId")
+                val available = displayId == 0 || (displayId > 0 && displayId == virtualDisplayId)
+                val ok = available && DisplayNodes.type(displayId, params.getString("fieldKey"), params.getString("text"))
+                JSONObject().put("ok", ok)
             }
 
             "exec_shell" -> {
@@ -1032,69 +988,6 @@ class LunaDaemonCore(
             return JSONObject().put("ok", fallback.exitCode == 0).put("fallback", true)
         }
         return JSONObject().put("ok", true)
-    }
-
-    private fun injectText(displayId: Int, text: String): JSONObject {
-        val isAsciiSimple = text.all { it.code in 32..126 }
-        if (isAsciiSimple) {
-            // Native KeyCharacterMap injection works directly on virtual displays without needing IME focus
-            try {
-                val kcm = KeyCharacterMap.load(KeyCharacterMap.VIRTUAL_KEYBOARD)
-                val events = kcm.getEvents(text.toCharArray())
-                if (events != null && events.isNotEmpty()) {
-                    var allOk = true
-                    for (ev in events) {
-                        val now = SystemClock.uptimeMillis()
-                        val stamped = KeyEvent(
-                            now,
-                            now,
-                            ev.action,
-                            ev.keyCode,
-                            ev.repeatCount,
-                            ev.metaState,
-                            KeyCharacterMap.VIRTUAL_KEYBOARD,
-                            0,
-                            0,
-                            InputDevice.SOURCE_KEYBOARD,
-                        )
-                        setEventDisplayId(stamped, displayId)
-                        if (!injectInputEvent(stamped)) {
-                            allOk = false
-                            break
-                        }
-                        if (ev.action == KeyEvent.ACTION_UP) {
-                            SystemClock.sleep(10)
-                        }
-                    }
-                    if (allOk) {
-                        return JSONObject().put("ok", true)
-                    }
-                }
-            } catch (_: Throwable) {
-            }
-
-            val escaped = text
-                .replace("\\", "\\\\")
-                .replace("\"", "\\\"")
-                .replace("'", "\\'")
-                .replace(" ", "%s")
-                .replace("&", "\\&")
-                .replace("(", "\\(")
-                .replace(")", "\\)")
-                .replace(";", "\\;")
-                .replace("<", "\\<")
-                .replace(">", "\\>")
-                .replace("|", "\\|")
-                .replace("$", "\\$")
-                .replace("`", "\\`")
-            val res = runShell("input -d $displayId text \"$escaped\"")
-            return JSONObject().put("ok", res.exitCode == 0).put("stderr", res.stderr.trim())
-        }
-
-        // Unicode / CJK: set clipboard then paste
-        val b64 = Base64.encodeToString(text.toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
-        runShell("echo '$b64' | base64 -d | cmd clipboard set-text 2>/dev/null || true")
-        return injectKey(displayId, KeyEvent.KEYCODE_PASTE)
     }
 
     private data class ShellResult(val exitCode: Int, val stdout: String, val stderr: String)

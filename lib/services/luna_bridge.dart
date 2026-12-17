@@ -168,8 +168,8 @@ class LunaBridge {
   Future<Map<dynamic, dynamic>> key(int displayId, int keyCode) =>
       daemonCall('key', {'displayId': displayId, 'keyCode': keyCode});
 
-  Future<Map<dynamic, dynamic>> text(int displayId, String text) =>
-      daemonCall('text', {'displayId': displayId, 'text': text});
+  Future<Map<dynamic, dynamic>> text(int displayId, String text, String fieldKey) =>
+      daemonCall('text', {'displayId': displayId, 'text': text, 'fieldKey': fieldKey});
 
   Future<bool> requestOverlayPermission() async {
     return await _channel.invokeMethod<bool>('requestOverlayPermission') ??
