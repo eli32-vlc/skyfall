@@ -66,6 +66,7 @@ void main() {
       '{"action":"open_app","package":"clock"}',
       '{"action":"tap","x":10,"y":20}',
       '{"action":"done","result":"Checked"}',
+      '{"action":"confirm","prompt":"Proceed with this change?"}',
     ];
     server.listen((request) async {
       prompts.add(await utf8.decoder.bind(request).join());
@@ -110,6 +111,9 @@ void main() {
     expect(prompts.join(), isNot(contains('private chat')));
     expect(screen.captures, [17, 17]);
     expect(screen.taps, [17]);
+    final pending = await run(true);
+    expect(pending.status, 'report');
+    expect(pending.result, contains('Proceed with this change?'));
   }, timeout: const Timeout(Duration(seconds: 6)));
 
   for (final moving in [true, false]) {

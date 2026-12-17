@@ -909,6 +909,9 @@ class OpenAiAgent {
                 timestamp: DateTime.now(),
               ),
             );
+            if (scheduled) {
+              return progressReport('Needs your input. Run this task in chat.\n\n$prompt');
+            }
             final confirmation = _confirmCompleter = Completer<bool>();
             emit(
               run.copyWith(
