@@ -18,6 +18,9 @@ void main() {
       final methods = <String>[];
       messenger.setMockMethodCallHandler(channel, (call) async {
         methods.add(call.method);
+        if (call.method == 'setPowerButtonTrigger') {
+          expect(call.arguments['restoreWithRoot'], isFalse);
+        }
         if (call.method == 'startShizuku') connected = true;
         if (call.method == 'stopDaemon') connected = false;
         if (call.method == 'setPowerButtonTrigger' && !blocked) {
@@ -50,6 +53,32 @@ void main() {
       expect(controller.status.powerButtonTrigger, isFalse);
       await controller.stopDaemon();
       expect(await controller.storage.disconnected(), isTrue);
+    },
+  );
+
+  test(
+    'disconnected Root can restore Power without starting a daemon',
+    () async {
+      const channel = MethodChannel('com.luna.luna/bridge');
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      var enabled = true;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        if (call.method == 'setPowerButtonTrigger') {
+          expect(call.arguments, {'enabled': false, 'restoreWithRoot': true});
+          enabled = false;
+        } else {
+          expect(call.method, 'getStatus');
+        }
+        return {'ok': true, 'connected': false, 'powerButtonTrigger': enabled};
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      final controller = LunaController()..preferredMode = 'root';
+      addTearDown(controller.dispose);
+      await controller.setPowerButtonTrigger(false);
+      expect(controller.status.powerButtonTrigger, isFalse);
+      expect(controller.status.connected, isFalse);
+      expect(controller.powerNotice, isNull);
     },
   );
 }

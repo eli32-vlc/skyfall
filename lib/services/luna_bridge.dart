@@ -196,10 +196,13 @@ class LunaBridge {
     return res ?? const {'ok': false};
   }
 
-  Future<Map<dynamic, dynamic>> setPowerButtonTrigger(bool enabled) async {
+  Future<Map<dynamic, dynamic>> setPowerButtonTrigger(
+    bool enabled, {
+    bool restoreWithRoot = false,
+  }) async {
     final res = await _channel.invokeMethod<Map<dynamic, dynamic>>(
       'setPowerButtonTrigger',
-      {'enabled': enabled},
+      {'enabled': enabled, 'restoreWithRoot': restoreWithRoot},
     );
     return res ?? const {'ok': false};
   }

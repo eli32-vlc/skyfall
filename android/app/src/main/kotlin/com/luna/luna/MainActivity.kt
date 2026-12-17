@@ -273,7 +273,8 @@ private class LunaRuntime(context: Context) : ContextWrapper(context) {
 
                 "setPowerButtonTrigger" -> worker.execute {
                     val enabled = call.argument<Boolean>("enabled") ?: false
-                    replyJson(result, LunaDaemonManager.setPowerButtonTrigger(this, enabled))
+                    val restoreWithRoot = call.argument<Boolean>("restoreWithRoot") == true
+                    replyJson(result, LunaDaemonManager.setPowerButtonTrigger(this, enabled, restoreWithRoot))
                 }
 
                 "openAssistantSettings" -> {

@@ -321,7 +321,10 @@ class LunaController extends ChangeNotifier {
           return;
         }
       }
-      final res = await bridge.setPowerButtonTrigger(enabled);
+      final res = await bridge.setPowerButtonTrigger(
+        enabled,
+        restoreWithRoot: !enabled && !status.connected && preferredMode == 'root',
+      );
       await refreshStatus();
       if (res['ok'] != true || status.powerButtonTrigger != enabled) {
         powerNotice = res['error']?.toString() ?? 'Check Android’s assistant settings.';

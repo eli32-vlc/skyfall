@@ -246,8 +246,11 @@ object LunaDaemonManager {
     }
 
     @Synchronized
-    fun setPowerButtonTrigger(context: Context, enabled: Boolean): JSONObject {
-        if (activeMode == "none") return disconnected()
+    fun setPowerButtonTrigger(context: Context, enabled: Boolean, restoreWithRoot: Boolean): JSONObject {
+        val restoreCommand = if (activeMode == "none") {
+            if (enabled || !restoreWithRoot) return disconnected()
+            detectSuPrefix() ?: return disconnected()
+        } else null
         if (enabled && !isDefaultAssistant(context)) {
             val binding = setDefaultAssistant(context)
             if (!binding.optBoolean("ok")) return binding
@@ -260,7 +263,11 @@ object LunaDaemonManager {
             "settings put global power_button_long_press_for_assistant ${if (enabled) 1 else 0}",
             "settings put global power_button_long_press $target",
         ).joinToString("\n")
-        call("exec_shell", JSONObject().put("cmd", script))
+        if (restoreCommand != null) {
+            runCommand(restoreCommand + script)
+        } else {
+            call("exec_shell", JSONObject().put("cmd", script))
+        }
         val verified = awaitSetting {
             powerMode(context) == target && (!enabled || isDefaultAssistant(context))
         }
