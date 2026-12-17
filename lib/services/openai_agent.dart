@@ -372,6 +372,13 @@ class OpenAiAgent {
                     a['y'],
                     a['x1'],
                     a['y1'],
+                    if (a['action'] == 'swipe') ...[
+                      a['x2'],
+                      a['y2'],
+                      captureDisplayId,
+                      uiSummary.hashCode,
+                      jpegB64.hashCode,
+                    ],
                     a['text'],
                     a['key'],
                   ],

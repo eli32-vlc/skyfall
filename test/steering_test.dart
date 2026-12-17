@@ -10,6 +10,21 @@ import 'package:luna/services/openai_agent.dart';
 class _Screen extends LunaBridge {
   final taps = <int>[];
   final captures = <int>[];
+  var swipes = 0;
+  bool scrolling = false;
+
+  @override
+  Future<Map> swipe(
+    int displayId,
+    double x1,
+    double y1,
+    double x2,
+    double y2, {
+    int durationMs = 320,
+  }) async {
+    swipes++;
+    return {'ok': true};
+  }
 
   @override
   Future<Map> tap(int displayId, double x, double y) async {
@@ -25,7 +40,10 @@ class _Screen extends LunaBridge {
     bool grid = false,
   }) async {
     captures.add(displayId);
-    return {'ok': true};
+    return {
+      'ok': true,
+      if (scrolling) 'jpegBase64': base64Encode([swipes]),
+    };
   }
 
   @override
@@ -38,6 +56,54 @@ class _Screen extends LunaBridge {
 }
 
 void main() {
+  for (final moving in [true, false]) {
+    test('repeated swipes with changing frames: $moving', () async {
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(() => server.close(force: true));
+      final screen = _Screen()..scrolling = moving;
+      server.listen((request) async {
+        final payload = jsonDecode(await utf8.decoder.bind(request).join());
+        final content = payload['tools'] == null
+            ? 'No progress.'
+            : screen.swipes == 4
+            ? '{"action":"done","result":"Found it."}'
+            : '{"action":"swipe","x1":300,"y1":900,"x2":300,"y2":200}';
+        request.response.write(
+          jsonEncode({
+            'choices': [
+              {
+                'message': {'content': content},
+              },
+            ],
+          }),
+        );
+        await request.response.close();
+      });
+      final run = await OpenAiAgent(screen).runTask(
+        initialRun: TaskRun(
+          id: 'test',
+          goal: 'Scroll to item',
+          status: 'running',
+          displayId: 0,
+          startedAt: DateTime.now(),
+        ),
+        config: ApiConfig(
+          apiKey: 'fixture',
+          baseUrl: 'http://127.0.0.1:${server.port}/v1',
+        ),
+        useBackgroundDisplay: false,
+        fastMode: true,
+        allowAllApps: true,
+        allowedApps: {},
+        installedApps: [],
+        memories: [],
+        callbacks: AgentCallbacks(onUpdate: (_) {}, onMemoryNote: (_) {}),
+      );
+      expect(screen.swipes, moving ? 4 : 2);
+      expect(run.result, moving ? 'Found it.' : 'No progress.');
+    });
+  }
+
   test(
     'input follows the observed display and handoff requires a fresh turn',
     () async {
