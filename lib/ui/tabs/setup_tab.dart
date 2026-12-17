@@ -4,6 +4,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../state/luna_controller.dart';
 import '../luna_theme.dart';
 import '../screens/app_access_screen.dart';
+import '../screens/automations_screen.dart';
 import '../widgets/luna_components.dart';
 
 class SetupTab extends StatelessWidget {
@@ -102,6 +103,19 @@ class SetupTab extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 14),
+        LunaSectionCard(
+          child: LunaSettingTile(
+            icon: LucideIcons.calendarClock,
+            title: 'Automations',
+            subtitle: c.automations.isEmpty
+                ? 'Schedule a recurring task'
+                : '${c.automations.where((a) => a.enabled).length} enabled',
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => AutomationsScreen(controller: c)),
+            ),
+          ),
+        ),
+        const SizedBox(height: 14),
         const LunaSectionLabel('Voice'),
         LunaSectionCard(
           child: Column(
@@ -130,7 +144,7 @@ class SetupTab extends StatelessWidget {
               const Divider(indent: 56),
               LunaSettingTile(
                 icon: LucideIcons.mic,
-                title: 'Voice input',
+                title: 'Moonshine v2',
                 subtitle: c.status.micPermission
                     ? 'English · Sends when you pause'
                     : 'Microphone access is off',
@@ -308,6 +322,7 @@ class SetupTab extends StatelessWidget {
                     trailing: LunaStatusPill(
                       label: switch (c.history[i].status) {
                         'done' => 'Done',
+                        'report' => 'Report',
                         'stopped' => 'Stopped',
                         'error' => 'Failed',
                         'running' => 'Running',

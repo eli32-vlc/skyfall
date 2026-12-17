@@ -1,4 +1,7 @@
+import 'dart:convert';
+
 import 'package:flutter/services.dart';
+import '../models/automation.dart';
 import '../models/luna_models.dart';
 
 class LunaBridge {
@@ -7,6 +10,13 @@ class LunaBridge {
 
   Stream<Map<dynamic, dynamic>> get events =>
       _events.receiveBroadcastStream().map((e) => e as Map<dynamic, dynamic>);
+
+  Future<List<Automation>> automations(String action, Map<String, dynamic> data) async {
+    final raw = await _channel.invokeMethod<String>('automations', {'action': action, ...data});
+    return (jsonDecode(raw!) as List)
+        .map((item) => Automation.fromJson(item))
+        .toList();
+  }
 
   Future<DaemonStatus> getStatus() async {
     final res = await _channel.invokeMethod<Map<dynamic, dynamic>>('getStatus');

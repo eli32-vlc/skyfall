@@ -56,52 +56,126 @@ class _Screen extends LunaBridge {
 }
 
 void main() {
-  for (final moving in [true, false]) {
-    test('repeated swipes with changing frames: $moving', () async {
-      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
-      addTearDown(() => server.close(force: true));
-      final screen = _Screen()..scrolling = moving;
-      server.listen((request) async {
-        final payload = jsonDecode(await utf8.decoder.bind(request).join());
-        final content = payload['tools'] == null
-            ? 'No progress.'
-            : screen.swipes == 4
-            ? '{"action":"done","result":"Found it."}'
-            : '{"action":"swipe","x1":300,"y1":900,"x2":300,"y2":200}';
-        request.response.write(
-          jsonEncode({
-            'choices': [
-              {
-                'message': {'content': content},
-              },
-            ],
-          }),
-        );
-        await request.response.close();
-      });
-      final run = await OpenAiAgent(screen).runTask(
-        initialRun: TaskRun(
-          id: 'test',
-          goal: 'Scroll to item',
-          status: 'running',
-          displayId: 0,
-          startedAt: DateTime.now(),
-        ),
-        config: ApiConfig(
-          apiKey: 'fixture',
-          baseUrl: 'http://127.0.0.1:${server.port}/v1',
-        ),
-        useBackgroundDisplay: false,
-        fastMode: true,
-        allowAllApps: true,
-        allowedApps: {},
-        installedApps: [],
-        memories: [],
-        callbacks: AgentCallbacks(onUpdate: (_) {}, onMemoryNote: (_) {}),
+  test('scheduled runs never use the foreground or manual chat', () async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() => server.close(force: true));
+    final screen = _Screen();
+    final prompts = <String>[];
+    const replies = [
+      '{"action":"tap","x":2,"y":3}',
+      '{"action":"open_app","package":"clock"}',
+      '{"action":"tap","x":10,"y":20}',
+      '{"action":"done","result":"Checked"}',
+    ];
+    server.listen((request) async {
+      prompts.add(await utf8.decoder.bind(request).join());
+      request.response.write(
+        jsonEncode({
+          'choices': [
+            {
+              'message': {'content': replies[prompts.length - 1]},
+            },
+          ],
+        }),
       );
-      expect(screen.swipes, moving ? 4 : 2);
-      expect(run.result, moving ? 'Found it.' : 'No progress.');
+      await request.response.close();
     });
+    final initial = TaskRun(
+      id: 'scheduled',
+      goal: 'Check Clock',
+      status: 'running',
+      displayId: 17,
+      startedAt: DateTime.now(),
+    );
+    final agent = OpenAiAgent(screen)
+      ..remember(initial.copyWith(result: 'private chat'));
+    Future<TaskRun> run(bool background) => agent.runTask(
+      initialRun: initial,
+      scheduled: true,
+      config: ApiConfig(
+        apiKey: 'fixture',
+        baseUrl: 'http://127.0.0.1:${server.port}/v1',
+      ),
+      useBackgroundDisplay: background,
+      fastMode: true,
+      allowAllApps: true,
+      allowedApps: {},
+      installedApps: [],
+      memories: [],
+      callbacks: AgentCallbacks(onUpdate: (_) {}, onMemoryNote: (_) {}),
+    );
+    expect((await run(false)).status, 'error');
+    expect(prompts, isEmpty);
+    expect((await run(true)).result, 'Checked');
+    expect(prompts.join(), isNot(contains('private chat')));
+    expect(screen.captures, [17, 17]);
+    expect(screen.taps, [17]);
+  }, timeout: const Timeout(Duration(seconds: 6)));
+
+  for (final moving in [true, false]) {
+    test(
+      moving
+          ? 'progress continues past 32 turns'
+          : 'unchanged frames do not stop repeated actions',
+      () async {
+        final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+        addTearDown(() => server.close(force: true));
+        final screen = _Screen()..scrolling = moving;
+        var summaries = 0;
+        var sawSummary = false;
+        server.listen((request) async {
+          final payload = jsonDecode(await utf8.decoder.bind(request).join());
+          final messages = payload['messages'] as List;
+          if (payload['tools'] == null) {
+            summaries++;
+            expect(messages.first['content'], contains('Summarize'));
+            expect(messages.last['content'], contains('swipe'));
+          } else if (messages.last.toString().contains('Page ten reached')) {
+            sawSummary = true;
+          }
+          final content = payload['tools'] == null
+              ? 'Page ten reached.'
+              : screen.swipes == (moving ? 35 : 5)
+              ? '{"action":"done","result":"Found it."}'
+              : '{"action":"swipe","x1":300,"y1":900,"x2":300,"y2":200}';
+          request.response.write(
+            jsonEncode({
+              'choices': [
+                {
+                  'message': {'content': content},
+                },
+              ],
+            }),
+          );
+          await request.response.close();
+        });
+        final run = await OpenAiAgent(screen).runTask(
+          initialRun: TaskRun(
+            id: 'test',
+            goal: 'Scroll to item',
+            status: 'running',
+            displayId: 0,
+            startedAt: DateTime.now(),
+          ),
+          config: ApiConfig(
+            apiKey: 'fixture',
+            baseUrl: 'http://127.0.0.1:${server.port}/v1',
+          ),
+          useBackgroundDisplay: false,
+          fastMode: true,
+          allowAllApps: true,
+          allowedApps: {},
+          installedApps: [],
+          memories: [],
+          callbacks: AgentCallbacks(onUpdate: (_) {}, onMemoryNote: (_) {}),
+        );
+        expect(screen.swipes, moving ? 35 : 5);
+        expect(summaries, moving ? 2 : 0);
+        expect(sawSummary, moving);
+        expect(run.status, 'done');
+        expect(run.result, 'Found it.');
+      },
+    );
   }
 
   test(
@@ -177,7 +251,7 @@ void main() {
     },
   );
 
-  test('repeating a plan transitions to a single no-tools report', () async {
+  test('Stop interrupts a repeating plan without a forced report', () async {
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     addTearDown(() => server.close(force: true));
     final agent = OpenAiAgent(_Screen());
@@ -185,6 +259,10 @@ void main() {
     server.listen((request) async {
       final payload = jsonDecode(await utf8.decoder.bind(request).join());
       calls++;
+      if (calls == 5) {
+        agent.stop();
+        return;
+      }
       final content = payload['tools'] == null
           ? 'The app did not open.'
           : '{"action":"update_todo","items":["Try again"]}';
@@ -221,9 +299,8 @@ void main() {
           callbacks: AgentCallbacks(onUpdate: (_) {}, onMemoryNote: (_) {}),
         )
         .timeout(const Duration(seconds: 4));
-    expect(calls, 4);
-    expect(run.status, 'error');
-    expect(run.result, 'The app did not open.');
+    expect(calls, 5);
+    expect(run.status, 'stopped');
     expect(
       agent.parseAssistantMessage({
         'content': '{"answer":"Found it"}',

@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 
 import '../models/luna_models.dart';
+import '../models/automation.dart';
 import '../services/luna_bridge.dart';
 import '../services/luna_storage.dart';
 import '../services/openai_agent.dart';
@@ -12,7 +13,6 @@ class LunaController extends ChangeNotifier {
   final LunaBridge bridge = LunaBridge();
   final LunaStorage storage = LunaStorage();
   late OpenAiAgent agent;
-  final _conversation = <TaskRun>[];
 
   DaemonStatus status = const DaemonStatus();
   ApiConfig apiConfig = const ApiConfig();
@@ -26,6 +26,7 @@ class LunaController extends ChangeNotifier {
 
   TaskRun? activeRun;
   final List<TaskRun> history = [];
+  List<Automation> automations = [];
 
   bool busy = false;
   bool onboardingDone = true;
@@ -62,7 +63,7 @@ class LunaController extends ChangeNotifier {
     initialized = true;
     notifyListeners();
     installedApps = await bridge.listInstalledApps();
-    notifyListeners();
+    await updateAutomations();
   }
 
   Future<void> requestMicPermission() async {
@@ -413,31 +414,87 @@ class LunaController extends ChangeNotifier {
     agent.stop();
     agent = OpenAiAgent(bridge);
     activeRun = null;
-    _conversation.clear();
     bridge.stopSpeech();
     _syncOverlay();
     notifyListeners();
   }
 
-  Future<void> runTask(String goal, {bool forceForeground = false}) async {
+  Future<void> updateAutomations([
+    String action = 'list',
+    Map<String, dynamic> data = const {},
+  ]) async {
+    automations = await bridge.automations(action, data);
+    notifyListeners();
+  }
+
+  Future<void> _onAutomation(String id, int last) async {
+    final session = agent;
+    String outcome = 'Interrupted';
+    String result = '';
+    try {
+      await refreshStatus();
+      await updateAutomations();
+      final item = automations
+          .where((a) => a.id == id && a.last == last)
+          .firstOrNull;
+      if (item == null || item.state != 'Running' || agent != session) return;
+      if (activeRun != null || busy) {
+        outcome = 'Skipped · Luna is busy';
+      } else if (!status.connected ||
+          !status.overlayRunning ||
+          !status.overlayPermission) {
+        outcome = 'Skipped · Open Luna and connect';
+      } else if (!apiConfig.isConfigured) {
+        outcome = 'Skipped · Set up a model';
+      } else if (!useBackground) {
+        outcome = 'Skipped · Enable Background display';
+      } else {
+        final run = await runTask(item.goal, scheduled: true);
+        outcome = switch (run?.status) {
+          'done' => 'Done',
+          'report' => 'Progress report',
+          'error' => 'Failed',
+          _ => 'Stopped',
+        };
+        result = run?.status == 'error'
+            ? 'Check Recent activity'
+            : run?.result ?? '';
+      }
+    } on Exception {
+      outcome = 'Failed';
+    } finally {
+      await updateAutomations('finish', {
+        'id': id,
+        'last': last,
+        'state': outcome,
+        'result': result,
+      });
+    }
+  }
+
+  Future<TaskRun?> runTask(
+    String goal, {
+    bool forceForeground = false,
+    bool scheduled = false,
+  }) async {
     final cleanGoal = goal.trim();
-    if (cleanGoal.isEmpty) return;
+    if (cleanGoal.isEmpty) return null;
     if (activeRun != null) {
-      steerTask(cleanGoal);
-      return;
+      if (!scheduled) steerTask(cleanGoal);
+      return null;
     }
     if (!status.connected) {
       notice =
           'Open Luna and connect ${preferredMode == "root" ? "Root" : "Shizuku"}.';
       notifyListeners();
       await _syncOverlay(overrideStep: notice);
-      return;
+      return null;
     }
     if (!apiConfig.isConfigured) {
       notice = 'Open Luna → Model to add your API key.';
       notifyListeners();
       await _syncOverlay(overrideStep: notice);
-      return;
+      return null;
     }
 
     final initial = TaskRun(
@@ -457,7 +514,7 @@ class LunaController extends ChangeNotifier {
     final finalRun = await session
         .runTask(
           initialRun: initial,
-          conversation: List.of(_conversation),
+          scheduled: scheduled,
           config: apiConfig,
           useBackgroundDisplay: !forceForeground && useBackground,
           fastMode: fastMode,
@@ -468,7 +525,12 @@ class LunaController extends ChangeNotifier {
           callbacks: AgentCallbacks(
             onUpdate: (updated) {
               if (agent != session) return;
-              if (const {'done', 'error', 'stopped'}.contains(updated.status)) {
+              if (const {
+                'done',
+                'report',
+                'error',
+                'stopped',
+              }.contains(updated.status)) {
                 return;
               }
               activeRun = updated;
@@ -487,17 +549,20 @@ class LunaController extends ChangeNotifier {
           ),
         );
 
-    if (agent != session) return;
+    if (agent != session) return null;
     activeRun = null;
-    if (finalRun.status == 'done') {
-      _conversation.add(finalRun);
-      if (_conversation.length > 4) _conversation.removeAt(0);
+    if (!scheduled &&
+        (finalRun.status == 'done' || finalRun.status == 'report')) {
+      session.remember(finalRun);
     }
     history.insert(0, finalRun);
     final finishStatus = finalRun.status;
-    final shortBadge = finishStatus == 'done'
-        ? 'Done'
-        : (finishStatus == 'stopped' ? 'Stopped' : 'Error');
+    final shortBadge = switch (finishStatus) {
+      'done' => 'Done',
+      'report' => 'Progress report',
+      'error' => 'Error',
+      _ => 'Stopped',
+    };
     await _syncOverlay(
       overrideStatus: finishStatus,
       overrideTitle:
@@ -513,6 +578,7 @@ class LunaController extends ChangeNotifier {
     );
     notifyListeners();
     await refreshStatus();
+    return finalRun;
   }
 
   void pauseTask({bool manual = false}) {
@@ -560,6 +626,16 @@ class LunaController extends ChangeNotifier {
   void _handleNativeEvent(Map<dynamic, dynamic> event) {
     final type = event['type'] as String? ?? '';
     switch (type) {
+      case 'automation':
+        unawaited(_onAutomation(event['id'] as String, event['last'] as int));
+        break;
+      case 'schedules_changed':
+        unawaited(updateAutomations());
+        break;
+      case 'auto_speak':
+        autoSpeak = event['enabled'] == true;
+        notifyListeners();
+        break;
       case 'speaking':
         speaking = true;
         notifyListeners();

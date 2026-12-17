@@ -1,5 +1,7 @@
 package com.luna.luna
 
+import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -12,6 +14,7 @@ import com.luna.luna.overlay.LunaOverlayService
 import com.luna.luna.voice.SpeechPlayer
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.embedding.engine.dart.DartExecutor
 import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodChannel
 import org.json.JSONArray
@@ -20,6 +23,38 @@ import rikka.shizuku.Shizuku
 import java.util.concurrent.Executors
 
 class MainActivity : FlutterActivity() {
+    companion object {
+        private var runtime: LunaRuntime? = null
+    }
+
+    override fun provideFlutterEngine(context: Context): FlutterEngine {
+        val app = runtime ?: LunaRuntime(applicationContext).also { runtime = it }
+        app.activity = this
+        return app.engine
+    }
+
+    override fun shouldDestroyEngineWithHost() = false
+
+    override fun onDestroy() {
+        if (runtime?.activity === this) runtime?.activity = null
+        super.onDestroy()
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray,
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        runtime?.permissionsUpdated()
+    }
+}
+
+// Keep the same Dart task and event stream when the settings activity closes.
+private class LunaRuntime(context: Context) : ContextWrapper(context) {
+    var activity: MainActivity? = null
+    val engine = FlutterEngine(context)
+    private val automations = Automations(context)
     private val channelName = "com.luna.luna/bridge"
     private val eventChannelName = "com.luna.luna/events"
     private val worker = Executors.newCachedThreadPool()
@@ -38,8 +73,13 @@ class MainActivity : FlutterActivity() {
         }
     }
 
-    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
-        super.configureFlutterEngine(flutterEngine)
+    override fun startActivity(intent: Intent) {
+        activity?.startActivity(intent) ?: super.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+
+    init {
+        val flutterEngine = engine
+        automations.restore()
 
         try {
             Shizuku.addRequestPermissionResultListener(shizukuPermListener)
@@ -65,6 +105,13 @@ class MainActivity : FlutterActivity() {
 
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName).setMethodCallHandler { call, result ->
             when (call.method) {
+                "automations" -> {
+                    try {
+                        result.success(automations.handle(call).toString())
+                    } catch (e: Exception) {
+                        result.error("schedule", e.message, null)
+                    }
+                }
                 "getStatus" -> worker.execute {
                     val micGranted = checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) ==
                         PackageManager.PERMISSION_GRANTED
@@ -90,7 +137,7 @@ class MainActivity : FlutterActivity() {
                     ) {
                         result.success(mapOf("ok" to true, "granted" to true))
                     } else {
-                        requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), 4102)
+                        activity?.requestPermissions(arrayOf(android.Manifest.permission.RECORD_AUDIO), 4102)
                         result.success(mapOf("ok" to true, "granted" to false))
                     }
                 }
@@ -102,7 +149,7 @@ class MainActivity : FlutterActivity() {
                     ) {
                         result.success(mapOf("ok" to true, "granted" to true))
                     } else {
-                        requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 4103)
+                        activity?.requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 4103)
                         result.success(mapOf("ok" to true, "granted" to false))
                     }
                 }
@@ -249,15 +296,7 @@ class MainActivity : FlutterActivity() {
                 else -> result.notImplemented()
             }
         }
-    }
-
-    override fun onDestroy() {
-        try {
-            Shizuku.removeRequestPermissionResultListener(shizukuPermListener)
-        } catch (_: Throwable) {
-        }
-        worker.shutdown()
-        super.onDestroy()
+        engine.dartExecutor.executeDartEntrypoint(DartExecutor.DartEntrypoint.createDefault())
     }
 
     private fun listLaunchableApps(): List<Map<String, String>> {
@@ -277,12 +316,7 @@ class MainActivity : FlutterActivity() {
         return list
     }
 
-    override fun onRequestPermissionsResult(
-        requestCode: Int,
-        permissions: Array<out String>,
-        grantResults: IntArray,
-    ) {
-        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+    fun permissionsUpdated() {
         mainHandler.post {
             eventSink?.success(mapOf("type" to "permissions_updated"))
         }

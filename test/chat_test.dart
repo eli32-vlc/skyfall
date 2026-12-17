@@ -68,6 +68,21 @@ void main() {
       expect(turns.last.toString(), isNot(contains('Previous question')));
       expect(updates.last['result'], 'Answer 3');
       expect(c.history, hasLength(2));
+      for (var i = 1; i <= 5; i++) {
+        await c.runTask('Next $i');
+      }
+      expect(turns[7].first['content'], contains('Summarize'));
+      expect(turns[7].last['content'], contains('Unrelated'));
+      expect(turns.last.last.toString(), contains('Earlier chat summary'));
+      expect(turns.last.last.toString(), contains('Answer 8'));
+      expect(turns.last[1]['content'], 'Next 2');
+      c.newChat();
+      await c.runTask('Fresh');
+      expect(turns.last, hasLength(2));
+      expect(
+        turns.last.last.toString(),
+        isNot(contains('Earlier chat summary')),
+      );
     },
     timeout: const Timeout(Duration(seconds: 6)),
   );
