@@ -4,17 +4,24 @@ import 'luna_bridge.dart';
 
 class ScreenTargets {
   final int display;
+  final bool _hasImage;
   final int width, height, sourceWidth, sourceHeight;
   final List<Map<String, dynamic>> controls = [];
   final List<String> _lines = [];
 
   ScreenTargets(this.display, Map frame)
-    : sourceWidth = frame['sourceWidth'] ?? 720,
+    : _hasImage =
+          frame['ok'] != false &&
+          (frame['displayId'] == null || frame['displayId'] == display),
+      sourceWidth = frame['sourceWidth'] ?? 720,
       sourceHeight = frame['sourceHeight'] ?? 1280,
       width = frame['width'] ?? frame['sourceWidth'] ?? 720,
       height = frame['height'] ?? frame['sourceHeight'] ?? 1280;
 
   String get summary => _lines.join('; ');
+
+  String imagePoint(double x, double y) =>
+      '(${(x * width / sourceWidth).floor()},${(y * height / sourceHeight).floor()})';
 
   Future<void> read(LunaBridge bridge) async {
     try {
@@ -49,16 +56,30 @@ class ScreenTargets {
             'edit': editable,
             'window': node['window'],
             'viewId': node['viewId'],
+            for (final edge in ['left', 'right', 'top', 'bottom'])
+              if (node[edge] is int) edge: node[edge],
           });
           prefix = '#${controls.length} ${editable ? 'edit' : 'tap'} ';
         }
-        final px = (x * width ~/ sourceWidth);
-        final py = (y * height ~/ sourceHeight);
-        _lines.add('$prefix${jsonEncode(label)} [$px,$py]');
+        final location = _hasImage
+            ? ' [${x * width ~/ sourceWidth},${y * height ~/ sourceHeight}]'
+            : '';
+        _lines.add('$prefix${jsonEncode(label)}$location');
       }
     } on Exception {
       // The screenshot is still usable when Android has no accessibility window.
     }
+  }
+
+  Future<bool> _stillVisible(Map target, LunaBridge bridge) async {
+    final fresh = ScreenTargets(display, {
+      'sourceWidth': sourceWidth,
+      'sourceHeight': sourceHeight,
+    });
+    await fresh.read(bridge);
+    return fresh.controls.any(
+      (node) => target.keys.every((key) => node[key] == target[key]),
+    );
   }
 
   Future<Map<String, dynamic>?> resolve(
@@ -70,16 +91,7 @@ class ScreenTargets {
       final id = action['id'];
       if (id is! int || id < 1 || id > controls.length) return null;
       final target = controls[id - 1];
-      final fresh = ScreenTargets(display, {
-        'sourceWidth': sourceWidth,
-        'sourceHeight': sourceHeight,
-      });
-      await fresh.read(bridge);
-      if (!fresh.controls.any(
-        (node) => target.keys.every((key) => node[key] == target[key]),
-      )) {
-        return null;
-      }
+      if (!await _stillVisible(target, bridge)) return null;
       return {
         'action': 'click',
         'x': target['cx'],
@@ -90,6 +102,7 @@ class ScreenTargets {
     if (!const {'click', 'tap', 'long_press', 'swipe'}.contains(type)) {
       return action;
     }
+    if (!_hasImage) return null;
     final result = {...action};
     for (final suffix in type == 'swipe' ? ['1', '2'] : ['']) {
       final x = double.tryParse('${action['x$suffix']}');
@@ -106,6 +119,20 @@ class ScreenTargets {
       }
       result['x$suffix'] = x * sourceWidth / width;
       result['y$suffix'] = y * sourceHeight / height;
+    }
+    if (type != 'swipe') {
+      final x = result['x'] as double, y = result['y'] as double;
+      // Never snap to a nearby row. Recheck the control under the requested point.
+      final hit = controls.reversed
+          .where(
+            (node) =>
+                x >= (node['left'] ?? node['cx']) &&
+                x < (node['right'] ?? node['cx'] + 1) &&
+                y >= (node['top'] ?? node['cy']) &&
+                y < (node['bottom'] ?? node['cy'] + 1),
+          )
+          .firstOrNull;
+      if (hit != null && !await _stillVisible(hit, bridge)) return null;
     }
     return result;
   }

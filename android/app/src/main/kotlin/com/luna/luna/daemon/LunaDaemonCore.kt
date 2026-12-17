@@ -230,6 +230,7 @@ class LunaDaemonCore(
                         else -> JSONObject().put("ok", false).put("error", "unsupported batch action: $type")
                     }
                     results.put(r)
+                    if (!r.optBoolean("ok")) return JSONObject().put("ok", false).put("results", results)
                     if (i + 1 < actions.length() && type != "wait") {
                         SystemClock.sleep(60L)
                     }
@@ -537,6 +538,9 @@ class LunaDaemonCore(
     }
 
     private fun launchApp(packageName: String, displayId: Int): JSONObject {
+        if (!packageName.matches(Regex("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)*"))) {
+            return JSONObject().put("ok", false).put("error", "Invalid package name")
+        }
         var targetId = displayId
         if (targetId > 0 && (virtualDisplay == null || targetId != virtualDisplayId)) {
             val created = createVirtualDisplay(720, 1280, 320)
@@ -619,7 +623,11 @@ class LunaDaemonCore(
             }
         }
 
-        val proc = ProcessBuilder("screencap", "-d", displayId.toString(), "-p").start()
+        if (displayId != 0) {
+            return JSONObject().put("ok", false).put("error", "No frame for virtual display $displayId")
+        }
+        // screencap -d expects a SurfaceFlinger physical ID, not a logical display index.
+        val proc = ProcessBuilder("screencap", "-p").start()
         val pngBytes = proc.inputStream.readBytes()
         proc.waitFor()
         if (pngBytes.isEmpty()) {
@@ -656,10 +664,10 @@ class LunaDaemonCore(
             val h = bmp.height.toFloat()
             val logicalW = if (maxWidth > 0) minOf(maxWidth, bmp.width) else bmp.width
             val logicalH = (h * (logicalW / w)).toInt()
-            val step = if (logicalW >= 1000) 200 else 100
+            val step = 50
             val linePaint = android.graphics.Paint().apply {
-                color = android.graphics.Color.argb(105, 0, 229, 255)
-                strokeWidth = (w / 420f).coerceAtLeast(1.2f)
+                color = android.graphics.Color.CYAN
+                strokeWidth = w / logicalW
             }
             val bgPaint = android.graphics.Paint().apply {
                 color = android.graphics.Color.argb(185, 0, 0, 0)
@@ -667,21 +675,27 @@ class LunaDaemonCore(
             val fgPaint = android.graphics.Paint().apply {
                 color = android.graphics.Color.rgb(0, 255, 224)
             }
-            val pxScale = (w / 240f).coerceIn(2f, 4f)
+            val pxScale = 3f * w / logicalW
 
             var x = step
             while (x < logicalW) {
                 val px = (x.toFloat() / logicalW) * w
+                linePaint.alpha = if (x % 100 == 0) 125 else 65
                 canvas.drawLine(px, 0f, px, h, linePaint)
-                drawBitmapDigits(canvas, x.toString(), px, 4f, pxScale, bgPaint, fgPaint, centerX = true)
+                if (x % 100 == 0) {
+                    drawBitmapDigits(canvas, x.toString(), px, 4f, pxScale, bgPaint, fgPaint, centerX = true)
+                }
                 x += step
             }
 
             var y = step
             while (y < logicalH) {
                 val py = (y.toFloat() / logicalH) * h
+                linePaint.alpha = if (y % 100 == 0) 125 else 65
                 canvas.drawLine(0f, py, w, py, linePaint)
-                drawBitmapDigits(canvas, y.toString(), 4f, py - (2.5f * pxScale), pxScale, bgPaint, fgPaint, centerX = false)
+                if (y % 100 == 0) {
+                    drawBitmapDigits(canvas, y.toString(), 4f, py - (2.5f * pxScale), pxScale, bgPaint, fgPaint, centerX = false)
+                }
                 y += step
             }
         } catch (_: Throwable) {
@@ -790,10 +804,12 @@ class LunaDaemonCore(
     }
 
     private fun setEventDisplayId(event: InputEvent, displayId: Int) {
+        check(displayId == 0 || (displayId > 0 && displayId == virtualDisplayId)) { "Display is no longer active" }
         try {
             val m = InputEvent::class.java.getMethod("setDisplayId", Int::class.javaPrimitiveType)
             m.invoke(event, displayId)
-        } catch (_: Throwable) {
+        } catch (e: ReflectiveOperationException) {
+            if (displayId != 0) throw IllegalStateException("Cannot target virtual display", e)
         }
     }
 
@@ -902,8 +918,8 @@ class LunaDaemonCore(
     }
 
     private fun injectLongPress(displayId: Int, x: Float, y: Float, durationMs: Long): JSONObject {
-        val tx = (x + jitter(2.0f)).coerceAtLeast(1f)
-        val ty = (y + jitter(2.0f)).coerceAtLeast(1f)
+        val tx = x
+        val ty = y
         val basePressure = 0.55f + rng.nextFloat() * 0.2f
         val now = SystemClock.uptimeMillis()
 
@@ -919,8 +935,8 @@ class LunaDaemonCore(
                 now,
                 SystemClock.uptimeMillis(),
                 MotionEvent.ACTION_MOVE,
-                (tx + jitter(1.2f)).coerceAtLeast(1f),
-                (ty + jitter(1.2f)).coerceAtLeast(1f),
+                tx,
+                ty,
                 basePressure + jitter(0.05f),
                 displayId,
             )
@@ -942,29 +958,15 @@ class LunaDaemonCore(
         y2: Float,
         durationMs: Long,
     ): JSONObject {
-        val steps = 14 + rng.nextInt(6)
-        val dur = (durationMs.coerceIn(110, 2000) + rng.nextInt(35) - 15).coerceAtLeast(90)
-        val sx = (x1 + jitter(3.0f)).coerceAtLeast(1f)
-        val sy = (y1 + jitter(3.0f)).coerceAtLeast(1f)
-        val ex = (x2 + jitter(3.0f)).coerceAtLeast(1f)
-        val ey = (y2 + jitter(3.0f)).coerceAtLeast(1f)
-
-        // Quadratic Bezier control point with natural perpendicular arc
-        val dx = ex - sx
-        val dy = ey - sy
-        val dist = kotlin.math.hypot(dx.toDouble(), dy.toDouble()).toFloat().coerceAtLeast(1f)
-        val bend = (12f + rng.nextFloat() * 18f) * (if (rng.nextBoolean()) 1f else -1f)
-        val cpx = (sx + ex) * 0.5f + (-dy / dist) * bend
-        val cpy = (sy + ey) * 0.5f + (dx / dist) * bend
+        val dur = durationMs.coerceIn(110, 2000)
+        val steps = (dur / 12).toInt()
 
         val basePressure = 0.52f + rng.nextFloat() * 0.2f
         val start = SystemClock.uptimeMillis()
-        val down = obtainFingerEvent(start, start, MotionEvent.ACTION_DOWN, sx, sy, basePressure * 0.8f, displayId)
+        val down = obtainFingerEvent(start, start, MotionEvent.ACTION_DOWN, x1, y1, basePressure * 0.8f, displayId)
         val okDown = injectInputEvent(down)
         down.recycle()
 
-        var lastX = sx
-        var lastY = sy
         for (i in 1..steps) {
             val linear = i.toFloat() / steps
             // Smooth cubic ease-in-out velocity curve
@@ -973,20 +975,16 @@ class LunaDaemonCore(
             } else {
                 1f - (-2f * linear + 2f).let { it * it * it } / 2f
             }
-            val omt = 1f - t
-            val cx = (omt * omt * sx + 2f * omt * t * cpx + t * t * ex + jitter(1.1f)).coerceAtLeast(1f)
-            val cy = (omt * omt * sy + 2f * omt * t * cpy + t * t * ey + jitter(1.1f)).coerceAtLeast(1f)
-            lastX = cx
-            lastY = cy
-            val stepSleep = (dur / steps + rng.nextInt(5) - 2).coerceAtLeast(4)
-            SystemClock.sleep(stepSleep)
+            val cx = x1 + (x2 - x1) * t
+            val cy = y1 + (y2 - y1) * t
+            SystemClock.sleep(dur / steps)
             val p = basePressure * (0.85f + 0.25f * kotlin.math.sin(linear * Math.PI).toFloat())
             val move = obtainFingerEvent(start, SystemClock.uptimeMillis(), MotionEvent.ACTION_MOVE, cx, cy, p, displayId)
             injectInputEvent(move)
             move.recycle()
         }
 
-        val up = obtainFingerEvent(start, SystemClock.uptimeMillis(), MotionEvent.ACTION_UP, lastX, lastY, 0.22f, displayId)
+        val up = obtainFingerEvent(start, SystemClock.uptimeMillis(), MotionEvent.ACTION_UP, x2, y2, 0.22f, displayId)
         val okUp = injectInputEvent(up)
         up.recycle()
 

@@ -5,12 +5,29 @@ import android.app.UiAutomation
 import android.graphics.Rect
 import android.os.Build
 import android.os.Looper
+import android.os.SystemClock
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
 import org.json.JSONArray
 import org.json.JSONObject
 
 internal object DisplayNodes {
+    private fun applicationWindow(automation: UiAutomation, displayId: Int): AccessibilityWindowInfo? {
+        // Window tracking starts asynchronously after FLAG_RETRIEVE_INTERACTIVE_WINDOWS.
+        val deadline = SystemClock.uptimeMillis() + 600
+        while (true) {
+            val windows = if (Build.VERSION.SDK_INT >= 30) {
+                automation.windowsOnAllDisplays[displayId].orEmpty()
+            } else {
+                automation.windows
+            }
+            val top = windows.filter { it.type == AccessibilityWindowInfo.TYPE_APPLICATION }
+                .maxByOrNull { it.layer }
+            if (top != null || SystemClock.uptimeMillis() >= deadline) return top
+            SystemClock.sleep(35)
+        }
+    }
+
     // Use a short-lived shell automation connection, without suspending accessibility services.
     @Synchronized
     fun read(displayId: Int): JSONArray {
@@ -27,15 +44,11 @@ internal object DisplayNodes {
             info.flags = info.flags or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS or
                 AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS
             automation.serviceInfo = info
-            val windows = if (Build.VERSION.SDK_INT >= 30) {
-                automation.windowsOnAllDisplays[displayId].orEmpty()
-            } else {
-                automation.windows
-            }
-            val window = windows.filter { it.type == AccessibilityWindowInfo.TYPE_APPLICATION }
-                .maxByOrNull { it.layer } ?: return JSONArray()
+            val window = applicationWindow(automation, displayId) ?: return JSONArray()
             val root = window.root ?: return JSONArray()
             val visible = Rect().also { window.getBoundsInScreen(it) }
+            // Android reassigns window IDs on reconnect, even for the same activity.
+            val windowKey = listOf(root.packageName, window.title, visible.flattenToString()).joinToString("|")
             val nodes = JSONArray()
             var remaining = 450
             fun collect(node: AccessibilityNodeInfo, parentClickable: Boolean, depth: Int) {
@@ -54,7 +67,11 @@ internal object DisplayNodes {
                             .put("editable", editable)
                             .put("cx", bounds.centerX())
                             .put("cy", bounds.centerY())
-                            .put("window", window.id)
+                            .put("left", bounds.left)
+                            .put("right", bounds.right)
+                            .put("top", bounds.top)
+                            .put("bottom", bounds.bottom)
+                            .put("window", windowKey)
                             .put("viewId", node.viewIdResourceName))
                     }
                 }

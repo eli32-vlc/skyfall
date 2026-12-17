@@ -18,6 +18,10 @@ class _Display extends LunaBridge {
           'clickable': true,
           'cx': 541,
           'cy': 900,
+          'left': 500,
+          'top': 860,
+          'right': 580,
+          'bottom': 940,
           'window': window,
         },
         {
@@ -83,6 +87,36 @@ void main() {
       );
     },
   );
+
+  test('raw taps recheck the row under the point without snapping', () async {
+    await screen.read(phone);
+    const tap = {'action': 'click', 'x': 350, 'y': 590};
+    final result = await screen.resolve(tap, phone);
+    expect([result?['x'], result?['y']], [525, 885]);
+    phone.window++;
+    expect(await screen.resolve(tap, phone), isNull);
+    expect(screen.imagePoint(541, 900), '(360,600)');
+  });
+
+  test('no raw touches on a missing or mismatched frame', () async {
+    for (final frame in [
+      {'ok': false},
+      {'ok': true, 'displayId': 0},
+    ]) {
+      final targets = ScreenTargets(7, frame);
+      await targets.read(phone);
+      expect(targets.summary, contains('#1 tap "Timers"'));
+      expect(targets.summary, isNot(contains('[541,900]')));
+      expect(
+        await targets.resolve({'action': 'tap', 'x': 10, 'y': 20}, phone),
+        isNull,
+      );
+      expect(
+        (await targets.resolve({'action': 'click_node', 'id': 1}, phone))?['x'],
+        541,
+      );
+    }
+  });
 
   test('bad points and unknown IDs do not dispatch', () async {
     for (final x in [-1, 720, double.nan, double.infinity]) {
