@@ -1089,11 +1089,7 @@ class LunaOverlayService : Service() {
             lp.x = 0
             lp.y = dp(4)
             lp.flags = lp.flags or WindowManager.LayoutParams.FLAG_DIM_BEHIND
-            lp.dimAmount = 0.14f
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                lp.flags = lp.flags or WindowManager.LayoutParams.FLAG_BLUR_BEHIND
-                lp.blurBehindRadius = dp(24)
-            }
+            lp.dimAmount = 0.22f
             safeUpdateLayout()
             refreshUi()
             sheetContainer?.let { sc ->
@@ -1117,10 +1113,6 @@ class LunaOverlayService : Service() {
             lp.flags = (lp.flags or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE) and
                 WindowManager.LayoutParams.FLAG_DIM_BEHIND.inv()
             lp.dimAmount = 0f
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                lp.flags = lp.flags and WindowManager.LayoutParams.FLAG_BLUR_BEHIND.inv()
-                lp.blurBehindRadius = 0
-            }
             lp.gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
             lp.x = 0
             lp.y = dp(44)
