@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+
 import '../../state/luna_controller.dart';
 import '../luna_theme.dart';
 import '../widgets/luna_components.dart';
@@ -33,28 +34,24 @@ class _MemoryTabState extends State<MemoryTab> {
     final c = widget.controller;
     return LunaResponsiveBody(
       children: [
-        LunaSectionCard(
-          padding: const EdgeInsets.all(14),
-          child: Row(
-            children: [
-              Expanded(
-                child: TextField(
-                  controller: _ctrl,
-                  onSubmitted: (_) => _add(),
-                  decoration: const InputDecoration(
-                    hintText: 'Add a preference or note',
-                  ),
-                ),
-              ),
-              const SizedBox(width: 10),
-              FilledButton(
-                onPressed: _add,
-                child: const Text('Add'),
-              ),
-            ],
+        TextField(
+          controller: _ctrl,
+          onSubmitted: (_) => _add(),
+          minLines: 1,
+          maxLines: 4,
+          textInputAction: TextInputAction.done,
+          decoration: InputDecoration(
+            hintText: 'Add a Note',
+            fillColor: LunaColors.surface,
+            suffixIcon: IconButton(
+              icon: const Icon(LucideIcons.plus),
+              tooltip: 'Add Note',
+              onPressed: _add,
+            ),
           ),
         ),
-        const SizedBox(height: 14),
+        const SizedBox(height: 20),
+        const LunaSectionLabel('Saved Notes'),
         if (c.memories.isEmpty)
           const Padding(
             padding: EdgeInsets.only(top: 36),
@@ -63,8 +60,9 @@ class _MemoryTabState extends State<MemoryTab> {
                 Icon(LucideIcons.bookmark, size: 28, color: LunaColors.subtle),
                 SizedBox(height: 8),
                 Text(
-                  'No saved notes',
-                  style: TextStyle(fontSize: 14, color: LunaColors.muted),
+                  'Save a preference for future tasks.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 16, color: LunaColors.muted),
                 ),
               ],
             ),
@@ -78,14 +76,14 @@ class _MemoryTabState extends State<MemoryTab> {
                   ListTile(
                     title: Text(
                       c.memories[i],
-                      style: const TextStyle(fontSize: 14),
+                      style: Theme.of(context).textTheme.bodyLarge,
                     ),
                     trailing: IconButton(
-                      tooltip: 'Delete note',
+                      tooltip: 'Delete Note',
                       onPressed: () => c.removeMemory(i),
                       icon: const Icon(
-                        LucideIcons.x,
-                        size: 18,
+                        LucideIcons.trash2,
+                        size: 22,
                         color: LunaColors.muted,
                       ),
                     ),

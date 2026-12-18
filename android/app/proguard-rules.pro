@@ -6,3 +6,12 @@
 -keep class com.luna.luna.bridge.** { *; }
 -keep class rikka.shizuku.** { *; }
 -keep class moe.shizuku.** { *; }
+-keep class com.k2fsa.sherpa.onnx.** { *; }
+-keep class ai.moonshine.voice.JNI { *; }
+-keep class ai.moonshine.voice.Transcript* { *; }
+-keep class ai.moonshine.voice.TranscriberOption { *; }
+-keep class ai.moonshine.voice.SpeakerSpan { *; }
+-keep class ai.moonshine.voice.WordTiming { *; }
+-keep class ai.moonshine.voice.Tts*Result { *; }
+-keep class ai.moonshine.voice.TtsChunk { *; }
+-keep class ai.moonshine.voice.SpeechClip { *; }

@@ -1,20 +1,28 @@
 import 'dart:async';
 import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+
 import '../models/luna_models.dart';
+import '../models/automation.dart';
 import '../services/luna_bridge.dart';
+import '../services/jev.dart';
 import '../services/luna_storage.dart';
 import '../services/openai_agent.dart';
 
 class LunaController extends ChangeNotifier {
   final LunaBridge bridge = LunaBridge();
   final LunaStorage storage = LunaStorage();
-  late final OpenAiAgent agent;
+  late OpenAiAgent agent;
 
   DaemonStatus status = const DaemonStatus();
   ApiConfig apiConfig = const ApiConfig();
+  JevConfig jev = const JevConfig();
   String preferredMode = 'shizuku';
   bool useBackground = true;
+  bool compactDisplay = false;
+  int get backgroundDpi => compactDisplay ? 280 : 320;
   bool fastMode = true;
   bool allowAllApps = true;
   Set<String> allowedApps = {};
@@ -23,28 +31,51 @@ class LunaController extends ChangeNotifier {
 
   TaskRun? activeRun;
   final List<TaskRun> history = [];
-  Uint8List? latestPreviewBytes;
+  List<Automation> automations = [];
 
   bool busy = false;
   bool onboardingDone = true;
-  bool islandBehindCamera = false;
+  bool initialized = false;
+  bool autoSpeak = false;
+  bool voiceModelsEnabled = false;
+  bool voiceInstalled = false;
+  int? voiceProgress;
+  String? importError;
+  bool previewing = false;
+  bool speaking = false;
+  String? voiceError;
   String? notice;
+  String? powerNotice;
+  bool settingPower = false;
 
   bool get needsOnboarding => !onboardingDone;
 
   StreamSubscription<Map<dynamic, dynamic>>? _eventSub;
-  Timer? _previewTimer;
 
   LunaController() {
     agent = OpenAiAgent(bridge);
   }
 
   Future<void> init() async {
+    try {
+      await bridge.debugLog();
+    } on PlatformException {
+      notice = 'Debug log unavailable.';
+    }
     onboardingDone = await storage.loadOnboardingDone();
-    islandBehindCamera = await storage.loadIslandBehindCamera();
+    fastMode = await storage.loadFastMode();
+    voiceInstalled = await bridge.voiceInstalled();
+    voiceModelsEnabled = await bridge.voiceModels();
+    autoSpeak = await bridge.autoSpeak();
     apiConfig = await storage.loadApiConfig();
+    try {
+      jev = await bridge.loadJev();
+    } catch (_) {
+      notice = 'Couldn’t load Jev. Enter its key again in Model.';
+    }
     preferredMode = await storage.loadPreferredMode();
     useBackground = await storage.loadUseBackground();
+    compactDisplay = await storage.loadCompact();
     allowAllApps = await storage.loadAllowAllApps();
     allowedApps = await storage.loadAllowedApps();
     memories = await storage.loadMemories();
@@ -53,15 +84,22 @@ class LunaController extends ChangeNotifier {
     await refreshStatus();
     await _restorePersistentStateIfEmpty();
     await _ensureOverlayStarted();
-    await bridge.setIslandPosition(islandBehindCamera);
-    installedApps = await bridge.listInstalledApps();
+    initialized = true;
     notifyListeners();
+    installedApps = await bridge.listInstalledApps();
+    await updateAutomations();
   }
 
   Future<void> requestMicPermission() async {
     await bridge.requestMicPermission();
     await Future<void>.delayed(const Duration(milliseconds: 500));
     await refreshStatus();
+  }
+
+  Future<Map> debugLog({bool? enabled, bool clear = false}) async {
+    final state = await bridge.debugLog(enabled: enabled, clear: clear);
+    if (enabled != null) notifyListeners();
+    return state;
   }
 
   Future<void> requestNotificationPermission() async {
@@ -75,11 +113,52 @@ class LunaController extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> setIslandBehindCamera(bool behind) async {
-    islandBehindCamera = behind;
-    await storage.saveIslandBehindCamera(behind);
-    await bridge.setIslandPosition(behind);
+  Future<void> importVoice() async {
+    if (voiceProgress != null) return;
+    voiceProgress = 0;
+    importError = null;
     notifyListeners();
+    try {
+      if (await bridge.importVoice()) {
+        voiceInstalled = await bridge.voiceInstalled();
+        voiceModelsEnabled = await bridge.voiceModels();
+      }
+    } on PlatformException catch (e) {
+      importError = e.message ?? 'Could not import the voice pack.';
+    } finally {
+      voiceProgress = null;
+      notifyListeners();
+    }
+  }
+
+  Future<void> setVoiceModels(bool enabled) async {
+    voiceModelsEnabled = await bridge.voiceModels(enabled);
+    if (!voiceModelsEnabled) {
+      speaking = previewing = false;
+      voiceError = null;
+    }
+    notifyListeners();
+  }
+
+  Future<void> setAutoSpeak(bool value) async {
+    autoSpeak = await bridge.autoSpeak(value);
+    notifyListeners();
+  }
+
+  Future<void> togglePreview() async {
+    if (!voiceModelsEnabled) return;
+    if (previewing) return bridge.stopSpeech();
+    previewing = true;
+    voiceError = null;
+    notifyListeners();
+    try {
+      voiceError = await bridge.previewVoice();
+    } catch (_) {
+      voiceError = 'Voice preview failed. Try again.';
+    } finally {
+      speaking = previewing = false;
+      notifyListeners();
+    }
   }
 
   Future<void> completeOnboarding() async {
@@ -90,6 +169,7 @@ class LunaController extends ChangeNotifier {
   }
 
   Future<void> _backupPersistentState() async {
+    if (!status.connected) return;
     if (!apiConfig.isConfigured && memories.isEmpty) return;
     try {
       final payload = jsonEncode({
@@ -101,6 +181,7 @@ class LunaController extends ChangeNotifier {
   }
 
   Future<void> _restorePersistentStateIfEmpty() async {
+    if (!status.connected) return;
     if (apiConfig.isConfigured) {
       await _backupPersistentState();
       return;
@@ -130,10 +211,6 @@ class LunaController extends ChangeNotifier {
 
   Future<void> _ensureOverlayStarted() async {
     if (status.overlayRunning) return;
-    if (!status.overlayPermission && status.rootAvailable) {
-      await bridge.autoGrantRootPermissions();
-      await refreshStatus();
-    }
     if (status.overlayPermission) {
       await bridge.startOverlay();
       await refreshStatus();
@@ -144,7 +221,7 @@ class LunaController extends ChangeNotifier {
   @override
   void dispose() {
     _eventSub?.cancel();
-    _previewTimer?.cancel();
+    agent.stop();
     super.dispose();
   }
 
@@ -155,12 +232,15 @@ class LunaController extends ChangeNotifier {
 
   Future<void> refreshStatus() async {
     status = await bridge.getStatus();
-    if (status.virtualDisplayId > 0) {
-      _startPreviewPolling();
-    } else {
-      _stopPreviewPolling();
-    }
     notifyListeners();
+  }
+
+  Future<void> selectBackend(String mode) async {
+    if (busy || status.connected || preferredMode == mode) return;
+    preferredMode = mode;
+    notice = null;
+    notifyListeners();
+    await storage.savePreferredMode(mode);
   }
 
   Future<void> activateRoot() async {
@@ -200,24 +280,30 @@ class LunaController extends ChangeNotifier {
     await refreshStatus();
   }
 
-  Future<void> activateShizuku() async {
+  Future<void> activateShizuku({bool reconnect = false}) async {
+    if (busy) return;
     busy = true;
     notice = null;
     notifyListeners();
     try {
       preferredMode = 'shizuku';
       await storage.savePreferredMode('shizuku');
-      if (status.shizukuRunning && !status.shizukuPermission) {
-        await bridge.requestShizukuPermission();
-        await Future<void>.delayed(const Duration(milliseconds: 500));
-        await refreshStatus();
+      await refreshStatus();
+      if (!status.shizukuRunning) {
+        notice = 'Start Shizuku in its app, then tap Connect.';
+        return;
+      }
+      if (!status.shizukuPermission) {
+        if (!reconnect) await requestShizukuPermission();
+        return;
       }
       final res = await bridge.startShizuku();
       if (res['ok'] != true) {
         notice = res['error']?.toString() ?? 'Shizuku activation failed';
       } else {
+        await storage.setDisconnected(false);
         await refreshStatus();
-        await _restorePersistentStateIfEmpty();
+        if (!reconnect) await _restorePersistentStateIfEmpty();
         await _ensureOverlayStarted();
       }
       await refreshStatus();
@@ -228,14 +314,16 @@ class LunaController extends ChangeNotifier {
   }
 
   Future<void> stopDaemon() async {
+    await storage.setDisconnected(true);
     await bridge.stopDaemon();
-    latestPreviewBytes = null;
     await refreshStatus();
   }
 
   Future<void> setDefaultAssistant() async {
     final res = await bridge.setDefaultAssistant();
-    if (res['ok'] == true || res['isDefaultAssistant'] == true) {
+    if (res['ok'] == true ||
+        res['isDefaultAssistant'] == true ||
+        await bridge.requestAssistantRole()) {
       notice = 'Luna set as default assistant';
     } else {
       notice = res['error']?.toString() ?? 'Failed to set default assistant';
@@ -244,15 +332,42 @@ class LunaController extends ChangeNotifier {
   }
 
   Future<void> setPowerButtonTrigger(bool enabled) async {
-    final res = await bridge.setPowerButtonTrigger(enabled);
-    if (res['ok'] == true) {
-      notice = enabled
-          ? 'Hold Power button to summon Luna'
-          : 'Power button restored';
-    } else {
-      notice = res['error']?.toString() ?? 'Failed to update power button trigger';
+    if (settingPower) return;
+    settingPower = true;
+    powerNotice = null;
+    notifyListeners();
+    try {
+      await refreshStatus();
+      if (!status.connected && preferredMode == 'shizuku') {
+        await activateShizuku();
+        if (!status.connected) {
+          powerNotice = notice ?? 'Connect Shizuku, then try again.';
+          return;
+        }
+      }
+      var res = await bridge.setPowerButtonTrigger(
+        enabled,
+        restoreWithRoot:
+            !enabled && !status.connected && preferredMode == 'root',
+      );
+      await refreshStatus();
+      if (enabled &&
+          res['isDefaultAssistant'] == false &&
+          !status.isDefaultAssistant &&
+          await bridge.requestAssistantRole()) {
+        res = await bridge.setPowerButtonTrigger(true);
+        await refreshStatus();
+      }
+      if (res['ok'] != true || status.powerButtonTrigger != enabled) {
+        powerNotice =
+            res['error']?.toString() ?? 'Check Android’s assistant settings.';
+      }
+    } on PlatformException {
+      powerNotice = 'Could not change Hold Power. Check your connection.';
+    } finally {
+      settingPower = false;
+      notifyListeners();
     }
-    await refreshStatus();
   }
 
   Future<void> openAssistantSettings() async {
@@ -268,7 +383,7 @@ class LunaController extends ChangeNotifier {
     final res = await bridge.createVirtualDisplay(
       width: 720,
       height: 1280,
-      dpi: 320,
+      dpi: backgroundDpi,
     );
     if (res['ok'] != true) {
       notice = res['error']?.toString() ?? 'Virtual display failed';
@@ -279,7 +394,6 @@ class LunaController extends ChangeNotifier {
 
   Future<void> stopVirtualDisplay() async {
     await bridge.destroyVirtualDisplay();
-    latestPreviewBytes = null;
     await refreshStatus();
     await _syncOverlay();
   }
@@ -293,29 +407,26 @@ class LunaController extends ChangeNotifier {
     if (status.virtualDisplayId <= 0) {
       await startVirtualDisplay();
     }
-    final targetDisplay = status.virtualDisplayId > 0 ? status.virtualDisplayId : 0;
+    final targetDisplay = status.virtualDisplayId > 0
+        ? status.virtualDisplayId
+        : 0;
     final res = await bridge.launchApp(packageName, targetDisplay);
     if (res['ok'] != true) {
       notice = res['stderr']?.toString() ?? 'Launch failed';
     } else {
       notice = 'Launched $packageName on display #$targetDisplay';
     }
-    await _syncOverlay(overrideStep: 'Running $packageName', overrideApp: packageName);
-    await Future<void>.delayed(const Duration(milliseconds: 500));
-    await _pollPreviewOnce();
+    await _syncOverlay(
+      overrideStep: 'Running $packageName',
+      overrideApp: packageName,
+    );
     notifyListeners();
   }
 
   Future<void> openFloatingCard() async {
     if (!status.overlayPermission) {
-      if (status.rootAvailable) {
-        await bridge.autoGrantRootPermissions();
-        await refreshStatus();
-      }
-      if (!status.overlayPermission) {
-        await bridge.requestOverlayPermission();
-        return;
-      }
+      await bridge.requestOverlayPermission();
+      return;
     }
     if (!status.overlayRunning) {
       final res = await bridge.startOverlay();
@@ -326,7 +437,6 @@ class LunaController extends ChangeNotifier {
       }
       await refreshStatus();
     }
-    await _syncOverlay();
     await bridge.setOverlayExpanded(true);
   }
 
@@ -334,14 +444,16 @@ class LunaController extends ChangeNotifier {
     await openFloatingCard();
   }
 
-  Future<void> setUseBackground(bool value) async {
+  Future<void> setUseBackground(bool value, {bool compact = false}) async {
     useBackground = value;
-    await storage.saveUseBackground(value);
+    compactDisplay = compact;
+    await storage.saveUseBackground(value, compact: compact);
     notifyListeners();
   }
 
   void setFastMode(bool value) {
     fastMode = value;
+    storage.saveFastMode(value);
     notifyListeners();
   }
 
@@ -379,11 +491,16 @@ class LunaController extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> saveJev(JevConfig value) async {
+    await bridge.saveJev(value);
+    jev = value;
+    notifyListeners();
+  }
+
   Future<void> saveApiConfig(ApiConfig cfg) async {
     apiConfig = cfg;
     await storage.saveApiConfig(cfg);
     await _backupPersistentState();
-    notice = 'Saved';
     notifyListeners();
   }
 
@@ -395,82 +512,195 @@ class LunaController extends ChangeNotifier {
     }
   }
 
-  Future<void> runTask(String goal, {bool forceForeground = false}) async {
+  void newChat() {
+    agent.stop();
+    agent = OpenAiAgent(bridge);
+    activeRun = null;
+    bridge.stopSpeech();
+    _syncOverlay();
+    notifyListeners();
+  }
+
+  Future<void> updateAutomations([
+    String action = 'list',
+    Map<String, dynamic> data = const {},
+  ]) async {
+    automations = await bridge.automations(action, data);
+    notifyListeners();
+  }
+
+  Future<void> _onAutomation(String id, int last) async {
+    final session = agent;
+    String outcome = 'Interrupted';
+    String result = '';
+    try {
+      await refreshStatus();
+      await updateAutomations();
+      final item = automations
+          .where((a) => a.id == id && a.last == last)
+          .firstOrNull;
+      if (item == null || item.state != 'Running' || agent != session) return;
+      if (activeRun != null || busy) {
+        outcome = 'Skipped · Luna is busy';
+      } else if (!status.connected ||
+          !status.overlayRunning ||
+          !status.overlayPermission) {
+        outcome = 'Skipped · Open Luna and connect';
+      } else if (!apiConfig.isConfigured) {
+        outcome = 'Skipped · Set up a model';
+      } else if (!useBackground) {
+        outcome = 'Skipped · Enable Background display';
+      } else {
+        final run = await runTask(item.goal, scheduled: true);
+        outcome = switch (run?.status) {
+          'done' => 'Done',
+          'report' => 'Progress report',
+          'error' => 'Failed',
+          _ => 'Stopped',
+        };
+        result = run?.status == 'error'
+            ? 'Check Recent activity'
+            : run?.result ?? '';
+      }
+    } on Exception {
+      outcome = 'Failed';
+    } finally {
+      await updateAutomations('finish', {
+        'id': id,
+        'last': last,
+        'state': outcome,
+        'result': result,
+      });
+    }
+  }
+
+  Future<TaskRun?> runTask(
+    String goal, {
+    bool forceForeground = false,
+    bool scheduled = false,
+  }) async {
     final cleanGoal = goal.trim();
-    if (cleanGoal.isEmpty) return;
+    if (cleanGoal.isEmpty) return null;
+    if (activeRun != null) {
+      if (!scheduled) steerTask(cleanGoal);
+      return null;
+    }
     if (!status.connected) {
-      notice = 'Enable Root or Shizuku first';
+      notice =
+          'Open Luna and connect ${preferredMode == "root" ? "Root" : "Shizuku"}.';
       notifyListeners();
       await _syncOverlay(overrideStep: notice);
-      return;
+      return null;
     }
     if (!apiConfig.isConfigured) {
-      notice = 'Set Base URL, API Key, and Model in Model tab';
+      notice = 'Open Models → Main Model to add your API key.';
       notifyListeners();
       await _syncOverlay(overrideStep: notice);
-      return;
+      return null;
     }
 
     final initial = TaskRun(
       id: DateTime.now().millisecondsSinceEpoch.toString(),
       goal: cleanGoal,
       status: 'running',
-      displayId: forceForeground ? 0 : status.virtualDisplayId,
+      displayId: forceForeground || !useBackground ? 0 : -1,
       startedAt: DateTime.now(),
     );
     activeRun = initial;
+    bridge.trace(scheduled ? 'scheduled' : 'start', {
+      'displayId': initial.displayId,
+    });
     notifyListeners();
-    await _syncOverlay();
+    final session = agent;
+    _syncOverlay();
 
-    final finalRun = await agent.runTask(
-      initialRun: initial,
-      config: apiConfig,
-      useBackgroundDisplay: !forceForeground && useBackground,
-      fastMode: fastMode,
-      allowAllApps: allowAllApps,
-      allowedApps: allowedApps,
-      installedApps: installedApps,
-      memories: memories,
-      callbacks: AgentCallbacks(
-        onUpdate: (updated) {
-          activeRun = updated;
-          notifyListeners();
-          _syncOverlay();
-        },
-        onMemoryNote: (note) {
-          addMemory(note);
-        },
-      ),
-    );
+    final finalRun = await session
+        .runTask(
+          initialRun: initial,
+          scheduled: scheduled,
+          jevConfig: () => fastMode && jev.enabled ? jev : null,
+          config: apiConfig,
+          useBackgroundDisplay: !forceForeground && useBackground,
+          backgroundDpi: backgroundDpi,
+          fastMode: fastMode,
+          allowAllApps: allowAllApps,
+          allowedApps: allowedApps,
+          installedApps: installedApps,
+          memories: memories,
+          callbacks: AgentCallbacks(
+            onUpdate: (updated) {
+              if (agent != session) return;
+              if (const {
+                'done',
+                'report',
+                'error',
+                'stopped',
+              }.contains(updated.status)) {
+                return;
+              }
+              if (activeRun?.status != updated.status) {
+                bridge.trace(updated.status);
+              }
+              activeRun = updated;
+              notifyListeners();
+              _syncOverlay();
+            },
+            onMemoryNote: (note) {
+              if (agent == session) addMemory(note);
+            },
+          ),
+        )
+        .catchError(
+          (Object error) => (activeRun ?? initial).copyWith(
+            status: 'error',
+            result: 'Couldn’t complete this task. Check the model connection and try again.',
+          ),
+        );
 
+    if (agent != session) return null;
     activeRun = null;
+    if (!scheduled &&
+        (finalRun.status == 'done' || finalRun.status == 'report')) {
+      session.remember(finalRun);
+    }
     history.insert(0, finalRun);
-    await refreshStatus();
     final finishStatus = finalRun.status;
-    final shortBadge = finishStatus == 'done'
-        ? 'Done'
-        : (finishStatus == 'stopped' ? 'Stopped' : 'Error');
+    bridge.trace(finishStatus, {'step': finalRun.steps.length});
+    final shortBadge = switch (finishStatus) {
+      'done' => 'Done',
+      'report' => 'Progress report',
+      'error' => 'Error',
+      _ => 'Stopped',
+    };
     await _syncOverlay(
       overrideStatus: finishStatus,
+      overrideTitle:
+          finalRun.steps.where((s) => s.action == 'steer').lastOrNull?.detail ??
+          finalRun.goal,
       overrideStep: shortBadge,
+      completedRun: finalRun,
       overrideApp: finalRun.currentApp,
       overrideResult: finalRun.result.isNotEmpty
-          ? (finishStatus == 'error' ? _friendlyError(finalRun.result) : finalRun.result)
+          ? (finishStatus == 'error'
+                ? _friendlyError(finalRun.result)
+                : finalRun.result)
           : '',
     );
     notifyListeners();
+    await refreshStatus();
+    return finalRun;
   }
 
-  void pauseTask() {
-    agent.pause();
-    if (activeRun != null) {
-      activeRun = activeRun!.copyWith(status: 'paused');
-      notifyListeners();
-      _syncOverlay();
-    }
+  void pauseTask({bool manual = false}) {
+    if (activeRun?.status != 'running') return;
+    agent.pause(manual: manual);
+    activeRun = activeRun!.copyWith(status: manual ? 'manual' : 'paused');
+    notifyListeners();
+    _syncOverlay();
   }
 
   void resumeTask() {
+    if (!const {'manual', 'paused'}.contains(activeRun?.status)) return;
     agent.resume();
     if (activeRun != null) {
       activeRun = activeRun!.copyWith(status: 'running');
@@ -480,35 +710,85 @@ class LunaController extends ChangeNotifier {
   }
 
   void stopTask() {
+    bridge.stopSpeech();
     agent.stop();
   }
 
   void steerTask(String text) {
     if (activeRun != null) {
       agent.steer(text);
+      _syncOverlay(
+        overrideStatus: 'running',
+        overrideStep: 'Updating plan…',
+        overrideTitle: text,
+      );
     } else {
       runTask(text);
     }
   }
 
   void confirmContinue() {
-    agent.resolveConfirm(true);
+    if (const {'confirm', 'takeover'}.contains(activeRun?.status)) {
+      agent.resolveConfirm(true);
+    }
+  }
+
+  Future<void> _submitFromCard(String text, {bool foreground = false}) async {
+    final session = agent;
+    await refreshStatus();
+    if (!status.connected &&
+        preferredMode == 'shizuku' &&
+        status.powerButtonTrigger &&
+        status.shizukuPermission &&
+        !busy &&
+        !await storage.disconnected() &&
+        session == agent) {
+      await _syncOverlay(overrideStep: 'Reconnecting Shizuku…');
+      await activateShizuku(reconnect: true);
+    }
+    if (session == agent) await runTask(text, forceForeground: foreground);
   }
 
   void _handleNativeEvent(Map<dynamic, dynamic> event) {
     final type = event['type'] as String? ?? '';
+    bridge.trace(type);
     switch (type) {
+      case 'automation':
+        unawaited(_onAutomation(event['id'] as String, event['last'] as int));
+        break;
+      case 'schedules_changed':
+        unawaited(updateAutomations());
+        break;
+      case 'auto_speak':
+        autoSpeak = event['enabled'] == true;
+        notifyListeners();
+        break;
+      case 'voice_import':
+        if (voiceProgress != null) {
+          voiceProgress = event['percent'] as int;
+          notifyListeners();
+        }
+        break;
+      case 'speaking':
+        speaking = true;
+        notifyListeners();
+        break;
       case 'new_task':
         final text = event['text'] as String? ?? '';
-        runTask(text);
+        unawaited(_submitFromCard(text));
+        break;
+      case 'new_chat':
+        newChat();
         break;
       case 'steer':
         final text = event['text'] as String? ?? '';
         steerTask(text);
         break;
       case 'see_screen':
-        runTask('Describe what is currently on my screen and help with it.',
-            forceForeground: true);
+        _submitFromCard(
+          'Describe what is currently on my screen and help with it.',
+          foreground: true,
+        );
         break;
       case 'pause':
         pauseTask();
@@ -523,8 +803,30 @@ class LunaController extends ChangeNotifier {
         confirmContinue();
         break;
       case 'takeover_toggle':
-        if (event['enabled'] == true && activeRun?.status == 'running') {
-          pauseTask();
+        pauseTask(manual: true);
+        break;
+      case 'preview_tap':
+      case 'preview_swipe':
+        final id = event['displayId'] as int;
+        final run = activeRun;
+        if (run == null ||
+            id <= 0 ||
+            id != run.displayId ||
+            !const {'manual', 'takeover'}.contains(run.status)) {
+          break;
+        }
+        double point(String key) => (event[key] as num).toDouble();
+        if (type == 'preview_tap') {
+          bridge.tap(id, point('x'), point('y'));
+        } else {
+          bridge.swipe(
+            id,
+            point('x1'),
+            point('y1'),
+            point('x2'),
+            point('y2'),
+            durationMs: event['durationMs'] as int,
+          );
         }
         break;
       case 'open_foreground':
@@ -532,8 +834,8 @@ class LunaController extends ChangeNotifier {
         String pkg = rawPkg.isNotEmpty
             ? rawPkg
             : (activeRun?.currentApp.isNotEmpty == true
-                ? activeRun!.currentApp
-                : '');
+                  ? activeRun!.currentApp
+                  : '');
         if (pkg.isEmpty) {
           for (final run in history) {
             if (run.currentApp.isNotEmpty) {
@@ -547,6 +849,13 @@ class LunaController extends ChangeNotifier {
         }
         break;
       case 'shizuku_permission':
+        if (event['granted'] == true && preferredMode == 'shizuku') {
+          activateShizuku();
+        } else {
+          notice = 'Allow Luna in Shizuku → Authorized applications.';
+          refreshStatus();
+        }
+        break;
       case 'permissions_updated':
         refreshStatus();
         break;
@@ -597,8 +906,12 @@ class LunaController extends ChangeNotifier {
   String _formatStepForUser(AgentStep step) {
     final detail = step.detail.trim();
     switch (step.action) {
+      case 'navigate':
+        return 'Finding $detail';
       case 'update_todo':
         return step.detail.isNotEmpty ? step.detail : 'Planning steps';
+      case 'steer':
+        return 'Updating plan…';
       case 'retry':
         return step.detail.isNotEmpty ? step.detail : 'Retrying...';
       case 'open_app':
@@ -631,7 +944,11 @@ class LunaController extends ChangeNotifier {
       case 'blocked':
         return 'App blocked by access rules';
       case 'confirm':
-        return detail.isNotEmpty ? detail : 'Needs confirmation';
+        return 'Needs confirmation';
+      case 'clarify':
+        return 'Needs your input';
+      case 'takeover':
+        return 'Your turn';
       case 'error':
         return _friendlyError(detail);
       case 'done':
@@ -642,54 +959,34 @@ class LunaController extends ChangeNotifier {
   }
 
   Future<void> _syncOverlay({
+    TaskRun? completedRun,
     String? overrideStatus,
+    String? overrideTitle,
     String? overrideStep,
     String? overrideApp,
     String? overrideResult,
   }) async {
-    if (!status.overlayRunning) return;
     final run = activeRun;
+    final usage = completedRun ?? run;
     final lastStep = run != null && run.steps.isNotEmpty
         ? _formatStepForUser(run.steps.last)
         : (run != null ? 'Looking at screen' : '');
     await bridge.updateOverlay(
+      modelUsage:
+          usage != null && (usage.jevCalls > 0 || (fastMode && jev.enabled))
+          ? usage.jevLabel
+          : '',
       status: overrideStatus ?? run?.status ?? 'idle',
-      title: run?.goal ?? 'Luna',
+      title:
+          overrideTitle ??
+          run?.steps.where((s) => s.action == 'steer').lastOrNull?.detail ??
+          run?.goal ??
+          'Luna',
       step: overrideStep ?? lastStep,
       app: overrideApp ?? run?.currentApp ?? '',
-      displayId: run != null && run.displayId > 0
-          ? run.displayId
-          : status.virtualDisplayId,
+      displayId: run != null && run.currentApp.isNotEmpty ? run.displayId : -1,
       confirmPrompt: run?.confirmPrompt ?? '',
       result: overrideResult ?? '',
     );
-  }
-
-  void _startPreviewPolling() {
-    _previewTimer?.cancel();
-    _previewTimer = Timer.periodic(const Duration(milliseconds: 900), (_) {
-      _pollPreviewOnce();
-    });
-  }
-
-  void _stopPreviewPolling() {
-    _previewTimer?.cancel();
-    _previewTimer = null;
-  }
-
-  Future<void> _pollPreviewOnce() async {
-    if (status.virtualDisplayId <= 0) return;
-    final res = await bridge.captureFrame(
-      status.virtualDisplayId,
-      quality: 50,
-      maxWidth: 360,
-    );
-    if (res['ok'] == true) {
-      final b64 = res['jpegBase64'] as String? ?? '';
-      if (b64.isNotEmpty) {
-        latestPreviewBytes = base64Decode(b64);
-        notifyListeners();
-      }
-    }
   }
 }

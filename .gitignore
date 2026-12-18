@@ -53,3 +53,4 @@ app.*.map.json
 # Local artifacts
 screenshots/
 android/build/
+/android/app/pocket/

@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+
 import '../state/luna_controller.dart';
 import 'luna_theme.dart';
+import 'widgets/connection_panel.dart';
 import 'widgets/luna_components.dart';
 
 class PermissionsOnboardingScreen extends StatelessWidget {
@@ -22,7 +24,7 @@ class PermissionsOnboardingScreen extends StatelessWidget {
                 padding: const EdgeInsets.fromLTRB(20, 24, 20, 16),
                 children: [
                   const Text(
-                    'Set up Luna',
+                    'Set Up Luna',
                     style: TextStyle(
                       fontSize: 26,
                       fontWeight: FontWeight.w600,
@@ -30,79 +32,46 @@ class PermissionsOnboardingScreen extends StatelessWidget {
                       color: LunaColors.text,
                     ),
                   ),
-                  const SizedBox(height: 6),
-                  const Text(
-                    'Grant permissions so Luna can run in the background and listen when summoned.',
-                    style: TextStyle(fontSize: 14, color: LunaColors.muted),
-                  ),
                   const SizedBox(height: 20),
+                  ConnectionPanel(controller: c),
+                  const SizedBox(height: 20),
+                  const LunaSectionLabel('Permissions'),
                   LunaSectionCard(
                     child: Column(
                       children: [
                         _PermRow(
                           icon: LucideIcons.layers,
-                          title: 'Draw over apps',
-                          subtitle: 'Show the floating Ask Luna box anywhere',
+                          title: 'Draw Over Apps',
+                          subtitle: 'Show Luna over your current app',
                           granted: st.overlayPermission,
                           actionLabel: 'Allow',
                           onAction: () => c.bridge.requestOverlayPermission(),
                         ),
-                        const Divider(indent: 56),
-                        _PermRow(
-                          icon: LucideIcons.mic,
-                          title: 'Microphone',
-                          subtitle: 'Speak commands with the mic button',
-                          granted: st.micPermission,
-                          actionLabel: 'Allow',
-                          onAction: () => c.requestMicPermission(),
-                        ),
+                        if (c.voiceModelsEnabled) ...[
+                          const Divider(indent: 56),
+                          _PermRow(
+                            icon: LucideIcons.mic,
+                            title: 'Microphone',
+                            subtitle: 'Transcribe English on this device',
+                            granted: st.micPermission,
+                            actionLabel: 'Allow',
+                            onAction: () => c.requestMicPermission(),
+                          ),
+                        ],
                         const Divider(indent: 56),
                         _PermRow(
                           icon: LucideIcons.bell,
                           title: 'Notifications',
-                          subtitle: 'Keep background tasks alive',
+                          subtitle: 'Show task status on the lock screen',
                           granted: st.notificationPermission,
                           actionLabel: 'Allow',
                           onAction: () => c.requestNotificationPermission(),
                         ),
                         const Divider(indent: 56),
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-                          child: SizedBox(
-                            width: double.infinity,
-                            child: SegmentedButton<String>(
-                              segments: const [
-                                ButtonSegment(value: 'shizuku', label: Text('Shizuku')),
-                                ButtonSegment(value: 'root', label: Text('Root')),
-                              ],
-                              selected: {c.preferredMode},
-                              onSelectionChanged: (s) {
-                                c.preferredMode = s.first;
-                                c.storage.savePreferredMode(s.first);
-                                c.refreshStatus();
-                              },
-                            ),
-                          ),
-                        ),
-                        _PermRow(
-                          icon: LucideIcons.terminal,
-                          title: 'Engine access',
-                          subtitle: st.connected
-                              ? '${st.activeMode == 'shizuku' ? 'Shizuku' : 'Root'} connected'
-                              : c.preferredMode == 'shizuku'
-                                  ? 'Connect via Shizuku (no root required)'
-                                  : 'Connect via Root (su)',
-                          granted: st.connected,
-                          actionLabel: 'Connect',
-                          onAction: () => c.preferredMode == 'shizuku'
-                              ? c.activateShizuku()
-                              : c.activateRoot(),
-                        ),
-                        const Divider(indent: 56),
                         _PermRow(
                           icon: LucideIcons.sparkles,
-                          title: 'Default assistant',
-                          subtitle: 'Summon Luna with gesture or Power button',
+                          title: 'Default Assistant',
+                          subtitle: 'Open Luna with a gesture',
                           granted: st.isDefaultAssistant,
                           actionLabel: 'Set',
                           onAction: () => c.setDefaultAssistant(),
@@ -110,13 +79,6 @@ class PermissionsOnboardingScreen extends StatelessWidget {
                       ],
                     ),
                   ),
-                  if ((c.notice ?? '').isNotEmpty) ...[
-                    const SizedBox(height: 12),
-                    Text(
-                      c.notice!,
-                      style: const TextStyle(fontSize: 13, color: LunaColors.muted),
-                    ),
-                  ],
                 ],
               ),
             ),
@@ -172,9 +134,6 @@ class _PermRow extends StatelessWidget {
             : FilledButton.tonal(
                 key: const ValueKey('action'),
                 onPressed: onAction,
-                style: FilledButton.styleFrom(
-                  visualDensity: VisualDensity.compact,
-                ),
                 child: Text(actionLabel),
               ),
       ),

@@ -1,0 +1,14 @@
+Luna uses Kyutai Pocket TTS 100M for offline English speech.
+https://huggingface.co/kyutai/pocket-tts
+ONNX export by KevinAHM, INT8 conversion and packaging by sherpa-onnx.
+https://huggingface.co/csukuangfj2/sherpa-onnx-pocket-tts-int8-2026-01-26
+CC BY 4.0, https://creativecommons.org/licenses/by/4.0/ (pocket/LICENSE)
+Reference audio: Kyutai, delayed-streams-modeling/audio/bria.mp3,
+as supplied in the model package as test_wavs/bria.wav.
+https://github.com/kyutai-labs/delayed-streams-modeling
+
+sherpa-onnx, Copyright k2-fsa contributors, Apache License 2.0 (pocket/Apache-2.0.txt)
+https://github.com/k2-fsa/sherpa-onnx
+ONNX Runtime, Microsoft Corporation, MIT (pocket/ORT-LICENSE.txt)
+English input: Moonshine small streaming (Moonshine-LICENSE.txt)
+https://huggingface.co/moonshine-ai/model

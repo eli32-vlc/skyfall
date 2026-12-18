@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+
 import '../state/luna_controller.dart';
 import 'onboarding_screen.dart';
 import 'tabs/memory_tab.dart';
@@ -43,61 +44,99 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     return AnimatedBuilder(
       animation: c,
       builder: (context, _) {
+        if (!c.initialized) {
+          return const Scaffold(
+            body: Center(child: CircularProgressIndicator()),
+          );
+        }
         if (c.needsOnboarding) {
           return PermissionsOnboardingScreen(controller: c);
         }
+        final wide = MediaQuery.sizeOf(context).width >= 720;
+        final compact =
+            MediaQuery.sizeOf(context).width <
+            MediaQuery.textScalerOf(context).scale(16) * 21;
+        final action = c.activeRun == null ? 'Ask Luna' : 'View Task';
+        const tabs = [
+          ('Setup', LucideIcons.slidersHorizontal),
+          ('Models', LucideIcons.cpu),
+          ('Memory', LucideIcons.bookmark),
+        ];
+        void select(int index) {
+          FocusManager.instance.primaryFocus?.unfocus();
+          setState(() => _tab = index);
+        }
+
         return Scaffold(
           appBar: AppBar(
-            title: const Text('Luna'),
+            title: Text(_tab == 0 ? 'Luna' : tabs[_tab].$1),
             actions: [
               Padding(
-                padding: const EdgeInsets.only(right: 16),
-                child: FilledButton.tonalIcon(
-                  onPressed: () => c.openFloatingCard(),
-                  icon: const Icon(LucideIcons.arrowUpRight, size: 16),
-                  label: const Text('Open'),
-                  style: FilledButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 8,
-                    ),
-                    visualDensity: VisualDensity.compact,
+                padding: const EdgeInsetsDirectional.only(end: 16),
+                child: compact
+                    ? IconButton.filledTonal(
+                        onPressed: c.openFloatingCard,
+                        tooltip: action,
+                        icon: const Icon(LucideIcons.messageCircle),
+                      )
+                    : FilledButton.tonalIcon(
+                        onPressed: c.openFloatingCard,
+                        icon: const Icon(LucideIcons.arrowUpRight, size: 20),
+                        label: Text(action),
+                      ),
+              ),
+            ],
+          ),
+          body: SafeArea(
+            top: false,
+            child: Row(
+              children: [
+                if (wide)
+                  NavigationRail(
+                    selectedIndex: _tab,
+                    onDestinationSelected: select,
+                    labelType: NavigationRailLabelType.all,
+                    scrollable: true,
+                    selectedLabelTextStyle: Theme.of(context)
+                        .textTheme
+                        .labelLarge,
+                    unselectedLabelTextStyle: Theme.of(context)
+                        .textTheme
+                        .bodyMedium,
+                    destinations: [
+                      for (final (label, icon) in tabs)
+                        NavigationRailDestination(
+                          icon: Icon(icon),
+                          label: Text(label),
+                        ),
+                    ],
+                  ),
+                Expanded(
+                  child: IndexedStack(
+                    index: _tab,
+                    children: [
+                      SetupTab(controller: c),
+                      ModelTab(controller: c),
+                      MemoryTab(controller: c),
+                    ],
                   ),
                 ),
-              ),
-            ],
-          ),
-          body: AnimatedSwitcher(
-            duration: const Duration(milliseconds: 180),
-            switchInCurve: Curves.easeOutCubic,
-            switchOutCurve: Curves.easeInCubic,
-            child: KeyedSubtree(
-              key: ValueKey(_tab),
-              child: switch (_tab) {
-                0 => SetupTab(controller: c),
-                1 => ModelTab(controller: c),
-                _ => MemoryTab(controller: c),
-              },
+              ],
             ),
           ),
-          bottomNavigationBar: NavigationBar(
-            selectedIndex: _tab,
-            onDestinationSelected: (i) => setState(() => _tab = i),
-            destinations: const [
-              NavigationDestination(
-                icon: Icon(LucideIcons.slidersHorizontal, size: 20),
-                label: 'Setup',
-              ),
-              NavigationDestination(
-                icon: Icon(LucideIcons.cpu, size: 20),
-                label: 'Model',
-              ),
-              NavigationDestination(
-                icon: Icon(LucideIcons.bookmark, size: 20),
-                label: 'Memory',
-              ),
-            ],
-          ),
+          bottomNavigationBar: wide
+              ? null
+              : NavigationBar(
+                  selectedIndex: _tab,
+                  onDestinationSelected: select,
+                  destinations: [
+                    for (final (label, icon) in tabs)
+                      NavigationDestination(
+                        icon: Icon(icon, size: 24),
+                        label: label,
+                      ),
+                  ],
+                ),
         );
       },
     );

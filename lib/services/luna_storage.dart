@@ -1,25 +1,39 @@
 import 'dart:convert';
+
 import 'package:shared_preferences/shared_preferences.dart';
+
 import '../models/luna_models.dart';
 
 class LunaStorage {
   static const _kApiConfig = 'luna_api_config';
   static const _kPreferredMode = 'luna_preferred_mode';
   static const _kUseBackground = 'luna_use_background';
+  static const _kCompact = 'luna_compact_display';
   static const _kAllowAllApps = 'luna_allow_all_apps';
   static const _kAllowedApps = 'luna_allowed_apps';
   static const _kMemories = 'luna_memories';
   static const _kOnboardingDone = 'luna_onboarding_done';
-  static const _kIslandBehindCamera = 'luna_island_behind_camera';
+  static const _kFast = 'luna_fast';
+  static const _kDisconnected = 'luna_disconnected';
 
-  Future<bool> loadIslandBehindCamera() async {
-    final prefs = await SharedPreferences.getInstance();
-    return prefs.getBool(_kIslandBehindCamera) ?? false;
+  Future<bool> disconnected() async =>
+      (await SharedPreferences.getInstance()).getBool(_kDisconnected) ?? false;
+
+  Future<void> setDisconnected(bool value) async {
+    await (await SharedPreferences.getInstance()).setBool(
+      _kDisconnected,
+      value,
+    );
   }
 
-  Future<void> saveIslandBehindCamera(bool behind) async {
+  Future<bool> loadFastMode() async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool(_kIslandBehindCamera, behind);
+    return prefs.getBool(_kFast) ?? true;
+  }
+
+  Future<void> saveFastMode(bool enabled) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_kFast, enabled);
   }
 
   Future<bool> loadOnboardingDone() async {
@@ -63,8 +77,12 @@ class LunaStorage {
     return prefs.getBool(_kUseBackground) ?? true;
   }
 
-  Future<void> saveUseBackground(bool value) async {
+  Future<bool> loadCompact() async =>
+      (await SharedPreferences.getInstance()).getBool(_kCompact) ?? false;
+
+  Future<void> saveUseBackground(bool value, {required bool compact}) async {
     final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_kCompact, compact);
     await prefs.setBool(_kUseBackground, value);
   }
 

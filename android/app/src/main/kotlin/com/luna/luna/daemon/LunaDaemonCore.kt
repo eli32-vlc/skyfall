@@ -19,15 +19,11 @@ import android.view.KeyCharacterMap
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.Surface
-import org.json.JSONArray
 import org.json.JSONObject
-import org.xmlpull.v1.XmlPullParser
-import org.xmlpull.v1.XmlPullParserFactory
 import java.io.BufferedReader
 import java.io.ByteArrayOutputStream
 import java.io.InputStreamReader
 import java.io.OutputStreamWriter
-import java.io.StringReader
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.Socket
@@ -55,6 +51,7 @@ class LunaDaemonCore(
 
     private val frameLock = Any()
     private var latestBitmap: Bitmap? = null
+    private var lastFrameAt = 0L
 
     fun start() {
         if (!running.compareAndSet(false, true)) return
@@ -192,52 +189,10 @@ class LunaDaemonCore(
             }
 
             "text" -> {
-                val displayId = params.optInt("displayId", 0)
-                val text = params.getString("text")
-                injectText(displayId, text)
-            }
-
-            "batch" -> {
-                val displayId = params.optInt("displayId", 0)
-                val actions = params.optJSONArray("actions") ?: JSONArray()
-                val results = JSONArray()
-                for (i in 0 until actions.length()) {
-                    val act = actions.getJSONObject(i)
-                    val type = act.optString("type")
-                    val r = when (type) {
-                        "click", "tap" -> injectTap(
-                            displayId,
-                            act.getDouble("x").toFloat(),
-                            act.getDouble("y").toFloat(),
-                        )
-                        "long_press" -> injectLongPress(
-                            displayId,
-                            act.getDouble("x").toFloat(),
-                            act.getDouble("y").toFloat(),
-                            act.optLong("durationMs", 500L),
-                        )
-                        "swipe" -> injectSwipe(
-                            displayId,
-                            act.getDouble("x1").toFloat(),
-                            act.getDouble("y1").toFloat(),
-                            act.getDouble("x2").toFloat(),
-                            act.getDouble("y2").toFloat(),
-                            act.optLong("durationMs", 180L),
-                        )
-                        "type", "text" -> injectText(displayId, act.optString("text", ""))
-                        "key" -> injectKey(displayId, act.getInt("keyCode"))
-                        "wait" -> {
-                            SystemClock.sleep(act.optLong("ms", 250L).coerceIn(50L, 5000L))
-                            JSONObject().put("ok", true)
-                        }
-                        else -> JSONObject().put("ok", false).put("error", "unsupported batch action: $type")
-                    }
-                    results.put(r)
-                    if (i + 1 < actions.length() && type != "wait") {
-                        SystemClock.sleep(60L)
-                    }
-                }
-                JSONObject().put("ok", true).put("results", results)
+                val displayId = params.getInt("displayId")
+                val available = displayId == 0 || (displayId > 0 && displayId == virtualDisplayId)
+                val ok = available && DisplayNodes.type(displayId, params.getString("fieldKey"), params.getString("text"))
+                JSONObject().put("ok", ok)
             }
 
             "exec_shell" -> {
@@ -328,6 +283,25 @@ class LunaDaemonCore(
         }
     }
 
+    private fun hideVirtualKeyboard(displayId: Int): Boolean {
+        if (displayId <= 0 || Build.VERSION.SDK_INT < 31) return false
+        return try {
+            val wm = Class.forName("android.view.WindowManagerGlobal")
+                .getMethod("getWindowManagerService").invoke(null)
+            val api = Class.forName("android.view.IWindowManager")
+            val hide = android.view.WindowManager::class.java.getField("DISPLAY_IME_POLICY_HIDE").getInt(null)
+            val get = api.getMethod("getDisplayImePolicy", Integer.TYPE)
+            if (get.invoke(wm, displayId) != hide) {
+                api.getMethod("setDisplayImePolicy", Integer.TYPE, Integer.TYPE).invoke(wm, displayId, hide)
+            }
+            get.invoke(wm, displayId) == hide
+        } catch (_: ReflectiveOperationException) {
+            false
+        } catch (_: SecurityException) {
+            false
+        }
+    }
+
     private fun createVirtualDisplay(width: Int, height: Int, dpi: Int): JSONObject {
         bypassHiddenApis()
         val existing = virtualDisplay
@@ -340,6 +314,7 @@ class LunaDaemonCore(
                 .put("dpi", dpi)
                 .put("flags", virtualFlagsUsed)
                 .put("trusted", (virtualFlagsUsed and (1 shl 10)) != 0)
+                .put("imeHidden", hideVirtualKeyboard(virtualDisplayId))
                 .put("reused", true)
         }
         destroyVirtualDisplay()
@@ -380,6 +355,7 @@ class LunaDaemonCore(
                 synchronized(frameLock) {
                     latestBitmap?.recycle()
                     latestBitmap = cropped
+                    lastFrameAt = SystemClock.uptimeMillis()
                 }
             } catch (_: Exception) {
             } finally {
@@ -397,28 +373,27 @@ class LunaDaemonCore(
         val dm = dmCtor.newInstance(fakeCtx)
 
         val flagPublic = 1 shl 0
-        val flagPresentation = 1 shl 1
         val flagOwnContentOnly = 1 shl 3
         val flagSupportsTouch = 1 shl 6
         val flagRotatesWithContent = 1 shl 7
         val flagDestroyOnRemoval = 1 shl 8
-        val flagShowSystemDecor = 1 shl 9
         val flagTrusted = 1 shl 10
-        val flagOwnDisplayGroup = 1 shl 11
         val flagAlwaysUnlocked = 1 shl 12
         val flagOwnFocus = 1 shl 14
+        val noFocusSteal = runCatching {
+            DisplayManager::class.java.getField("VIRTUAL_DISPLAY_FLAG_STEAL_TOP_FOCUS_DISABLED").getInt(null)
+        }.getOrDefault(0)
+        val interactive = flagPublic or flagOwnContentOnly or flagSupportsTouch or
+            flagRotatesWithContent or flagDestroyOnRemoval or flagTrusted or flagAlwaysUnlocked or flagOwnFocus
 
-        val flagCandidates = intArrayOf(
-            // Interactive trusted virtual display: NO flagPresentation, NO flagShowSystemDecor, NO flagOwnDisplayGroup
-            // (those cause OEM ROMs to show a blank SecondaryDisplayLauncher or unpowered display group)
-            flagPublic or flagOwnContentOnly or flagSupportsTouch or
-                flagRotatesWithContent or flagDestroyOnRemoval or
-                flagTrusted or flagAlwaysUnlocked or flagOwnFocus,
+        val flagCandidates = listOf(
+            interactive or noFocusSteal,
+            interactive,
             flagPublic or flagOwnContentOnly or flagSupportsTouch or
                 flagDestroyOnRemoval or flagTrusted,
             flagPublic or flagOwnContentOnly or flagSupportsTouch,
             flagPublic or flagOwnContentOnly,
-        )
+        ).distinct()
 
         var created: VirtualDisplay? = null
         var lastError: String? = null
@@ -489,6 +464,7 @@ class LunaDaemonCore(
             .put("dpi", dpi)
             .put("flags", chosenFlags)
             .put("trusted", (chosenFlags and flagTrusted) != 0)
+            .put("imeHidden", hideVirtualKeyboard(virtualDisplayId))
     }
 
     private fun destroyVirtualDisplay() {
@@ -516,13 +492,20 @@ class LunaDaemonCore(
         synchronized(frameLock) {
             latestBitmap?.recycle()
             latestBitmap = null
+            lastFrameAt = 0L
         }
     }
 
     private fun launchApp(packageName: String, displayId: Int): JSONObject {
+        if (packageName.equals("com.luna.luna", ignoreCase = true)) {
+            return JSONObject().put("ok", false).put("error", "Luna cannot launch itself")
+        }
+        if (!packageName.matches(Regex("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)*"))) {
+            return JSONObject().put("ok", false).put("error", "Invalid package name")
+        }
         var targetId = displayId
         if (targetId > 0 && (virtualDisplay == null || targetId != virtualDisplayId)) {
-            val created = createVirtualDisplay(720, 1280, 320)
+            val created = createVirtualDisplay(virtualWidth, virtualHeight, virtualDpi)
             if (created.optBoolean("ok", false)) {
                 targetId = created.optInt("displayId", targetId)
             }
@@ -587,7 +570,7 @@ class LunaDaemonCore(
             }
             if (bmpCopy != null) {
                 if (withGrid) {
-                    drawCoordinateGrid(bmpCopy, virtualWidth, virtualHeight)
+                    drawCoordinateGrid(bmpCopy, maxWidth)
                 }
                 val encoded = encodeBitmap(bmpCopy, quality, maxWidth)
                 bmpCopy.recycle()
@@ -602,7 +585,11 @@ class LunaDaemonCore(
             }
         }
 
-        val proc = ProcessBuilder("screencap", "-d", displayId.toString(), "-p").start()
+        if (displayId != 0) {
+            return JSONObject().put("ok", false).put("error", "No frame for virtual display $displayId")
+        }
+        // screencap -d expects a SurfaceFlinger physical ID, not a logical display index.
+        val proc = ProcessBuilder("screencap", "-p").start()
         val pngBytes = proc.inputStream.readBytes()
         proc.waitFor()
         if (pngBytes.isEmpty()) {
@@ -618,7 +605,7 @@ class LunaDaemonCore(
         val srcW = raw.width
         val srcH = raw.height
         if (withGrid) {
-            drawCoordinateGrid(raw, srcW, srcH)
+            drawCoordinateGrid(raw, maxWidth)
         }
         val encoded = encodeBitmap(raw, quality, maxWidth)
         raw.recycle()
@@ -632,15 +619,17 @@ class LunaDaemonCore(
             .put("jpegBase64", encoded.base64)
     }
 
-    private fun drawCoordinateGrid(bmp: Bitmap, logicalW: Int, logicalH: Int) {
+    private fun drawCoordinateGrid(bmp: Bitmap, maxWidth: Int) {
         try {
             val canvas = android.graphics.Canvas(bmp)
             val w = bmp.width.toFloat()
             val h = bmp.height.toFloat()
-            val step = if (logicalW >= 1000) 200 else 100
+            val logicalW = if (maxWidth > 0) minOf(maxWidth, bmp.width) else bmp.width
+            val logicalH = (h * (logicalW / w)).toInt()
+            val step = 50
             val linePaint = android.graphics.Paint().apply {
-                color = android.graphics.Color.argb(105, 0, 229, 255)
-                strokeWidth = (w / 420f).coerceAtLeast(1.2f)
+                color = android.graphics.Color.CYAN
+                strokeWidth = w / logicalW
             }
             val bgPaint = android.graphics.Paint().apply {
                 color = android.graphics.Color.argb(185, 0, 0, 0)
@@ -648,21 +637,27 @@ class LunaDaemonCore(
             val fgPaint = android.graphics.Paint().apply {
                 color = android.graphics.Color.rgb(0, 255, 224)
             }
-            val pxScale = (w / 240f).coerceIn(2f, 4f)
+            val pxScale = 3f * w / logicalW
 
             var x = step
             while (x < logicalW) {
                 val px = (x.toFloat() / logicalW) * w
+                linePaint.alpha = if (x % 100 == 0) 125 else 65
                 canvas.drawLine(px, 0f, px, h, linePaint)
-                drawBitmapDigits(canvas, x.toString(), px, 4f, pxScale, bgPaint, fgPaint, centerX = true)
+                if (x % 100 == 0) {
+                    drawBitmapDigits(canvas, x.toString(), px, 4f, pxScale, bgPaint, fgPaint, centerX = true)
+                }
                 x += step
             }
 
             var y = step
             while (y < logicalH) {
                 val py = (y.toFloat() / logicalH) * h
+                linePaint.alpha = if (y % 100 == 0) 125 else 65
                 canvas.drawLine(0f, py, w, py, linePaint)
-                drawBitmapDigits(canvas, y.toString(), 4f, py - (2.5f * pxScale), pxScale, bgPaint, fgPaint, centerX = false)
+                if (y % 100 == 0) {
+                    drawBitmapDigits(canvas, y.toString(), 4f, py - (2.5f * pxScale), pxScale, bgPaint, fgPaint, centerX = false)
+                }
                 y += step
             }
         } catch (_: Throwable) {
@@ -737,65 +732,21 @@ class LunaDaemonCore(
     }
 
     private fun dumpUi(displayId: Int): JSONObject {
-        val nodes = JSONArray()
-        var resumedActivity = ""
-        val focusRes = runShell("dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity|displayId=$displayId' | head -n 20")
-        resumedActivity = focusRes.stdout.trim()
-
-        if (displayId == 0) {
-            val dumpRes = runShell("uiautomator dump /data/local/tmp/luna_ui.xml && cat /data/local/tmp/luna_ui.xml")
-            val xmlStart = dumpRes.stdout.indexOf("<?xml")
-            if (xmlStart >= 0) {
-                parseUiXml(dumpRes.stdout.substring(xmlStart), nodes)
-            }
+        if (displayId != 0 && displayId != virtualDisplayId) {
+            return JSONObject().put("ok", false).put("error", "Display no longer available")
         }
-
-        return JSONObject()
-            .put("ok", true)
-            .put("displayId", displayId)
-            .put("activity", resumedActivity)
-            .put("nodes", nodes)
-    }
-
-    private fun parseUiXml(xml: String, out: JSONArray) {
-        try {
-            val factory = XmlPullParserFactory.newInstance()
-            val parser = factory.newPullParser()
-            parser.setInput(StringReader(xml))
-            var event = parser.eventType
-            val boundsRegex = Regex("""\[(\d+),(\d+)]\[(\d+),(\d+)]""")
-            while (event != XmlPullParser.END_DOCUMENT && out.length() < 80) {
-                if (event == XmlPullParser.START_TAG && parser.name == "node") {
-                    val text = parser.getAttributeValue(null, "text") ?: ""
-                    val desc = parser.getAttributeValue(null, "content-desc") ?: ""
-                    val clickable = parser.getAttributeValue(null, "clickable") == "true"
-                    val editable = (parser.getAttributeValue(null, "class") ?: "").contains("EditText")
-                    val boundsStr = parser.getAttributeValue(null, "bounds") ?: ""
-                    if (text.isNotEmpty() || desc.isNotEmpty() || clickable || editable) {
-                        val m = boundsRegex.find(boundsStr)
-                        if (m != null) {
-                            val l = m.groupValues[1].toInt()
-                            val t = m.groupValues[2].toInt()
-                            val r = m.groupValues[3].toInt()
-                            val b = m.groupValues[4].toInt()
-                            if (r > l && b > t) {
-                                out.put(
-                                    JSONObject()
-                                        .put("text", text)
-                                        .put("desc", desc)
-                                        .put("clickable", clickable)
-                                        .put("editable", editable)
-                                        .put("cx", (l + r) / 2)
-                                        .put("cy", (t + b) / 2)
-                                        .put("bounds", JSONArray().put(l).put(t).put(r).put(b)),
-                                )
-                            }
-                        }
-                    }
+        bypassHiddenApis()
+        return try {
+            val result = JSONObject().put("displayId", displayId).put("ok", true)
+                .put("nodes", DisplayNodes.read(displayId))
+            if (displayId > 0) {
+                synchronized(frameLock) {
+                    result.put("frameAgeMs", if (latestBitmap == null) -1L else SystemClock.uptimeMillis() - lastFrameAt)
                 }
-                event = parser.next()
             }
-        } catch (_: Exception) {
+            result
+        } catch (e: Exception) {
+            JSONObject().put("ok", false).put("error", (e.cause ?: e).javaClass.simpleName)
         }
     }
 
@@ -821,10 +772,12 @@ class LunaDaemonCore(
     }
 
     private fun setEventDisplayId(event: InputEvent, displayId: Int) {
+        check(displayId == 0 || (displayId > 0 && displayId == virtualDisplayId)) { "Display is no longer active" }
         try {
             val m = InputEvent::class.java.getMethod("setDisplayId", Int::class.javaPrimitiveType)
             m.invoke(event, displayId)
-        } catch (_: Throwable) {
+        } catch (e: ReflectiveOperationException) {
+            if (displayId != 0) throw IllegalStateException("Cannot target virtual display", e)
         }
     }
 
@@ -901,8 +854,8 @@ class LunaDaemonCore(
     private fun jitter(maxPx: Float): Float = (rng.nextFloat() * 2f - 1f) * maxPx
 
     private fun injectTap(displayId: Int, x: Float, y: Float): JSONObject {
-        val tx = (x + jitter(0.5f)).coerceAtLeast(1f)
-        val ty = (y + jitter(0.5f)).coerceAtLeast(1f)
+        val tx = x
+        val ty = y
         val basePressure = 0.48f + rng.nextFloat() * 0.24f
         val now = SystemClock.uptimeMillis()
 
@@ -913,8 +866,8 @@ class LunaDaemonCore(
         val dwell = 40L + rng.nextInt(32)
         SystemClock.sleep(dwell / 2)
 
-        val mx = (tx + jitter(0.3f)).coerceAtLeast(1f)
-        val my = (ty + jitter(0.3f)).coerceAtLeast(1f)
+        val mx = tx
+        val my = ty
         val move = obtainFingerEvent(now, SystemClock.uptimeMillis(), MotionEvent.ACTION_MOVE, mx, my, basePressure, displayId)
         injectInputEvent(move)
         move.recycle()
@@ -933,8 +886,8 @@ class LunaDaemonCore(
     }
 
     private fun injectLongPress(displayId: Int, x: Float, y: Float, durationMs: Long): JSONObject {
-        val tx = (x + jitter(2.0f)).coerceAtLeast(1f)
-        val ty = (y + jitter(2.0f)).coerceAtLeast(1f)
+        val tx = x
+        val ty = y
         val basePressure = 0.55f + rng.nextFloat() * 0.2f
         val now = SystemClock.uptimeMillis()
 
@@ -950,8 +903,8 @@ class LunaDaemonCore(
                 now,
                 SystemClock.uptimeMillis(),
                 MotionEvent.ACTION_MOVE,
-                (tx + jitter(1.2f)).coerceAtLeast(1f),
-                (ty + jitter(1.2f)).coerceAtLeast(1f),
+                tx,
+                ty,
                 basePressure + jitter(0.05f),
                 displayId,
             )
@@ -973,29 +926,15 @@ class LunaDaemonCore(
         y2: Float,
         durationMs: Long,
     ): JSONObject {
-        val steps = 14 + rng.nextInt(6)
-        val dur = (durationMs.coerceIn(110, 2000) + rng.nextInt(35) - 15).coerceAtLeast(90)
-        val sx = (x1 + jitter(3.0f)).coerceAtLeast(1f)
-        val sy = (y1 + jitter(3.0f)).coerceAtLeast(1f)
-        val ex = (x2 + jitter(3.0f)).coerceAtLeast(1f)
-        val ey = (y2 + jitter(3.0f)).coerceAtLeast(1f)
-
-        // Quadratic Bezier control point with natural perpendicular arc
-        val dx = ex - sx
-        val dy = ey - sy
-        val dist = kotlin.math.hypot(dx.toDouble(), dy.toDouble()).toFloat().coerceAtLeast(1f)
-        val bend = (12f + rng.nextFloat() * 18f) * (if (rng.nextBoolean()) 1f else -1f)
-        val cpx = (sx + ex) * 0.5f + (-dy / dist) * bend
-        val cpy = (sy + ey) * 0.5f + (dx / dist) * bend
+        val dur = durationMs.coerceIn(110, 2000)
+        val steps = (dur / 12).toInt()
 
         val basePressure = 0.52f + rng.nextFloat() * 0.2f
         val start = SystemClock.uptimeMillis()
-        val down = obtainFingerEvent(start, start, MotionEvent.ACTION_DOWN, sx, sy, basePressure * 0.8f, displayId)
+        val down = obtainFingerEvent(start, start, MotionEvent.ACTION_DOWN, x1, y1, basePressure * 0.8f, displayId)
         val okDown = injectInputEvent(down)
         down.recycle()
 
-        var lastX = sx
-        var lastY = sy
         for (i in 1..steps) {
             val linear = i.toFloat() / steps
             // Smooth cubic ease-in-out velocity curve
@@ -1004,20 +943,16 @@ class LunaDaemonCore(
             } else {
                 1f - (-2f * linear + 2f).let { it * it * it } / 2f
             }
-            val omt = 1f - t
-            val cx = (omt * omt * sx + 2f * omt * t * cpx + t * t * ex + jitter(1.1f)).coerceAtLeast(1f)
-            val cy = (omt * omt * sy + 2f * omt * t * cpy + t * t * ey + jitter(1.1f)).coerceAtLeast(1f)
-            lastX = cx
-            lastY = cy
-            val stepSleep = (dur / steps + rng.nextInt(5) - 2).coerceAtLeast(4)
-            SystemClock.sleep(stepSleep)
+            val cx = x1 + (x2 - x1) * t
+            val cy = y1 + (y2 - y1) * t
+            SystemClock.sleep(dur / steps)
             val p = basePressure * (0.85f + 0.25f * kotlin.math.sin(linear * Math.PI).toFloat())
             val move = obtainFingerEvent(start, SystemClock.uptimeMillis(), MotionEvent.ACTION_MOVE, cx, cy, p, displayId)
             injectInputEvent(move)
             move.recycle()
         }
 
-        val up = obtainFingerEvent(start, SystemClock.uptimeMillis(), MotionEvent.ACTION_UP, lastX, lastY, 0.22f, displayId)
+        val up = obtainFingerEvent(start, SystemClock.uptimeMillis(), MotionEvent.ACTION_UP, x2, y2, 0.22f, displayId)
         val okUp = injectInputEvent(up)
         up.recycle()
 
@@ -1065,69 +1000,6 @@ class LunaDaemonCore(
             return JSONObject().put("ok", fallback.exitCode == 0).put("fallback", true)
         }
         return JSONObject().put("ok", true)
-    }
-
-    private fun injectText(displayId: Int, text: String): JSONObject {
-        val isAsciiSimple = text.all { it.code in 32..126 }
-        if (isAsciiSimple) {
-            // Native KeyCharacterMap injection works directly on virtual displays without needing IME focus
-            try {
-                val kcm = KeyCharacterMap.load(KeyCharacterMap.VIRTUAL_KEYBOARD)
-                val events = kcm.getEvents(text.toCharArray())
-                if (events != null && events.isNotEmpty()) {
-                    var allOk = true
-                    for (ev in events) {
-                        val now = SystemClock.uptimeMillis()
-                        val stamped = KeyEvent(
-                            now,
-                            now,
-                            ev.action,
-                            ev.keyCode,
-                            ev.repeatCount,
-                            ev.metaState,
-                            KeyCharacterMap.VIRTUAL_KEYBOARD,
-                            0,
-                            0,
-                            InputDevice.SOURCE_KEYBOARD,
-                        )
-                        setEventDisplayId(stamped, displayId)
-                        if (!injectInputEvent(stamped)) {
-                            allOk = false
-                            break
-                        }
-                        if (ev.action == KeyEvent.ACTION_UP) {
-                            SystemClock.sleep(10)
-                        }
-                    }
-                    if (allOk) {
-                        return JSONObject().put("ok", true)
-                    }
-                }
-            } catch (_: Throwable) {
-            }
-
-            val escaped = text
-                .replace("\\", "\\\\")
-                .replace("\"", "\\\"")
-                .replace("'", "\\'")
-                .replace(" ", "%s")
-                .replace("&", "\\&")
-                .replace("(", "\\(")
-                .replace(")", "\\)")
-                .replace(";", "\\;")
-                .replace("<", "\\<")
-                .replace(">", "\\>")
-                .replace("|", "\\|")
-                .replace("$", "\\$")
-                .replace("`", "\\`")
-            val res = runShell("input -d $displayId text \"$escaped\"")
-            return JSONObject().put("ok", res.exitCode == 0).put("stderr", res.stderr.trim())
-        }
-
-        // Unicode / CJK: set clipboard then paste
-        val b64 = Base64.encodeToString(text.toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
-        runShell("echo '$b64' | base64 -d | cmd clipboard set-text 2>/dev/null || true")
-        return injectKey(displayId, KeyEvent.KEYCODE_PASTE)
     }
 
     private data class ShellResult(val exitCode: Int, val stdout: String, val stderr: String)

@@ -38,20 +38,20 @@ class ApiConfig {
   }
 
   Map<String, dynamic> toJson() => {
-        'baseUrl': baseUrl,
-        'apiKey': apiKey,
-        'model': model,
-        'visionModel': visionModel,
-        'systemPrompt': systemPrompt,
-      };
+    'baseUrl': baseUrl,
+    'apiKey': apiKey,
+    'model': model,
+    'visionModel': visionModel,
+    'systemPrompt': systemPrompt,
+  };
 
   factory ApiConfig.fromJson(Map<String, dynamic> json) => ApiConfig(
-        baseUrl: json['baseUrl'] as String? ?? 'https://api.openai.com/v1',
-        apiKey: json['apiKey'] as String? ?? '',
-        model: json['model'] as String? ?? 'gpt-4o',
-        visionModel: json['visionModel'] as String? ?? '',
-        systemPrompt: json['systemPrompt'] as String? ?? '',
-      );
+    baseUrl: json['baseUrl'] as String? ?? 'https://api.openai.com/v1',
+    apiKey: json['apiKey'] as String? ?? '',
+    model: json['model'] as String? ?? 'gpt-4o',
+    visionModel: json['visionModel'] as String? ?? '',
+    systemPrompt: json['systemPrompt'] as String? ?? '',
+  );
 }
 
 class DaemonStatus {
@@ -68,6 +68,8 @@ class DaemonStatus {
   final bool overlayRunning;
   final bool isDefaultAssistant;
   final bool powerButtonTrigger;
+  final bool askLunaIcon;
+  final bool supportsVolumeShortcut;
   final bool micPermission;
   final bool notificationPermission;
 
@@ -85,27 +87,31 @@ class DaemonStatus {
     this.overlayRunning = false,
     this.isDefaultAssistant = false,
     this.powerButtonTrigger = false,
+    this.askLunaIcon = false,
+    this.supportsVolumeShortcut = false,
     this.micPermission = false,
     this.notificationPermission = false,
   });
 
   factory DaemonStatus.fromMap(Map<dynamic, dynamic> map) => DaemonStatus(
-        activeMode: map['activeMode'] as String? ?? 'none',
-        connected: map['connected'] as bool? ?? false,
-        uid: (map['uid'] as num?)?.toInt() ?? -1,
-        virtualDisplayId: (map['virtualDisplayId'] as num?)?.toInt() ?? -1,
-        virtualWidth: (map['virtualWidth'] as num?)?.toInt() ?? 0,
-        virtualHeight: (map['virtualHeight'] as num?)?.toInt() ?? 0,
-        rootAvailable: map['rootAvailable'] as bool? ?? false,
-        shizukuRunning: map['shizukuRunning'] as bool? ?? false,
-        shizukuPermission: map['shizukuPermission'] as bool? ?? false,
-        overlayPermission: map['overlayPermission'] as bool? ?? false,
-        overlayRunning: map['overlayRunning'] as bool? ?? false,
-        isDefaultAssistant: map['isDefaultAssistant'] as bool? ?? false,
-        powerButtonTrigger: map['powerButtonTrigger'] as bool? ?? false,
-        micPermission: map['micPermission'] as bool? ?? false,
-        notificationPermission: map['notificationPermission'] as bool? ?? false,
-      );
+    activeMode: map['activeMode'] as String? ?? 'none',
+    connected: map['connected'] as bool? ?? false,
+    uid: (map['uid'] as num?)?.toInt() ?? -1,
+    virtualDisplayId: (map['virtualDisplayId'] as num?)?.toInt() ?? -1,
+    virtualWidth: (map['virtualWidth'] as num?)?.toInt() ?? 0,
+    virtualHeight: (map['virtualHeight'] as num?)?.toInt() ?? 0,
+    rootAvailable: map['rootAvailable'] as bool? ?? false,
+    shizukuRunning: map['shizukuRunning'] as bool? ?? false,
+    shizukuPermission: map['shizukuPermission'] as bool? ?? false,
+    overlayPermission: map['overlayPermission'] as bool? ?? false,
+    overlayRunning: map['overlayRunning'] as bool? ?? false,
+    isDefaultAssistant: map['isDefaultAssistant'] as bool? ?? false,
+    powerButtonTrigger: map['powerButtonTrigger'] as bool? ?? false,
+    askLunaIcon: map['askLunaIcon'] == true,
+    supportsVolumeShortcut: map['supportsVolumeShortcut'] == true,
+    micPermission: map['micPermission'] as bool? ?? false,
+    notificationPermission: map['notificationPermission'] as bool? ?? false,
+  );
 }
 
 class AgentStep {
@@ -125,6 +131,20 @@ class AgentStep {
 }
 
 class TaskRun {
+  final int jevCalls;
+  final int jevDecisions;
+  final bool jevActive;
+  final String jevSelection;
+
+  String get jevLabel {
+    if (jevActive && status == 'running') return 'Jev deciding…';
+    if (jevSelection.isNotEmpty && status == 'running') return jevSelection;
+    if (jevCalls == 0) return 'Main model only';
+    if (jevDecisions == 0) return 'Main model · Jev fallback';
+    final count = '$jevDecisions Jev decision${jevDecisions == 1 ? '' : 's'}';
+    return jevDecisions == jevCalls ? count : '$count · Fallback used';
+  }
+
   final String id;
   final String goal;
   final String status; // running | paused | confirm | done | stopped | error
@@ -136,6 +156,10 @@ class TaskRun {
   final DateTime startedAt;
 
   const TaskRun({
+    this.jevCalls = 0,
+    this.jevDecisions = 0,
+    this.jevActive = false,
+    this.jevSelection = '',
     required this.id,
     required this.goal,
     required this.status,
@@ -148,6 +172,10 @@ class TaskRun {
   });
 
   TaskRun copyWith({
+    int? jevCalls,
+    int? jevDecisions,
+    bool? jevActive,
+    String? jevSelection,
     String? status,
     int? displayId,
     String? currentApp,
@@ -156,6 +184,10 @@ class TaskRun {
     List<AgentStep>? steps,
   }) {
     return TaskRun(
+      jevCalls: jevCalls ?? this.jevCalls,
+      jevDecisions: jevDecisions ?? this.jevDecisions,
+      jevActive: jevActive ?? this.jevActive,
+      jevSelection: jevSelection ?? this.jevSelection,
       id: id,
       goal: goal,
       status: status ?? this.status,
