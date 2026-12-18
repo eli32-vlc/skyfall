@@ -530,9 +530,12 @@ class LunaDaemonCore(
 
         if (resume && targetId > 0 && component != null) {
             // NEW_TASK | RESET_TASK_IF_NEEDED, as a launcher does: keeps the open page.
-            val kept = runShell("am start --user 0 --display $targetId --windowingMode 1 -f 0x10200000 -n $component")
-            if (kept.exitCode == 0 && !kept.stdout.contains("Error")) {
-                return JSONObject().put("ok", true).put("displayId", targetId).put("resumed", true)
+            // Older ROMs reject --windowingMode, so try without it before a clean launch.
+            for (mode in listOf("--windowingMode 1 ", "")) {
+                val kept = runShell("am start --user 0 --display $targetId $mode-f 0x10200000 -n $component")
+                if (kept.exitCode == 0 && !kept.stdout.contains("Error")) {
+                    return JSONObject().put("ok", true).put("displayId", targetId).put("resumed", true)
+                }
             }
         }
         var res = runShell(buildStartCmd(forceStop = false))
