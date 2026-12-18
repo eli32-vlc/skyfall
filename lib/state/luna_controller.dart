@@ -324,7 +324,7 @@ class LunaController extends ChangeNotifier {
     if (res['ok'] == true ||
         res['isDefaultAssistant'] == true ||
         await bridge.requestAssistantRole()) {
-      notice = 'Zenith set as default assistant';
+      notice = 'Skyfall set as default assistant';
     } else {
       notice = res['error']?.toString() ?? 'Failed to set default assistant';
     }
@@ -541,11 +541,11 @@ class LunaController extends ChangeNotifier {
           .firstOrNull;
       if (item == null || item.state != 'Running' || agent != session) return;
       if (activeRun != null || busy) {
-        outcome = 'Skipped · Zenith is busy';
+        outcome = 'Skipped · Skyfall is busy';
       } else if (!status.connected ||
           !status.overlayRunning ||
           !status.overlayPermission) {
-        outcome = 'Skipped · Open Zenith and connect';
+        outcome = 'Skipped · Open Skyfall and connect';
       } else if (!apiConfig.isConfigured) {
         outcome = 'Skipped · Set up a model';
       } else if (!useBackground) {
@@ -587,7 +587,7 @@ class LunaController extends ChangeNotifier {
     }
     if (!status.connected) {
       notice =
-          'Open Zenith and connect ${preferredMode == "root" ? "Root" : "Shizuku"}.';
+          'Open Skyfall and connect ${preferredMode == "root" ? "Root" : "Shizuku"}.';
       notifyListeners();
       await _syncOverlay(overrideStep: notice);
       return null;
@@ -864,7 +864,7 @@ class LunaController extends ChangeNotifier {
         if (event['granted'] == true && preferredMode == 'shizuku') {
           activateShizuku();
         } else {
-          notice = 'Allow Zenith in Shizuku → Authorized applications.';
+          notice = 'Allow Skyfall in Shizuku → Authorized applications.';
           refreshStatus();
         }
         break;

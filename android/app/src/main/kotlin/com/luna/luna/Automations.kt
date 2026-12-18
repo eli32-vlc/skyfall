@@ -82,7 +82,7 @@ class Automations(private val context: Context) {
         val ready = listener != null && LunaOverlayService.isRunning
         val started = System.currentTimeMillis()
         store(item.put("last", started).put("result", "")
-            .put("state", if (ready) "Running" else "Skipped · Open Zenith and connect"))
+            .put("state", if (ready) "Running" else "Skipped · Open Skyfall and connect"))
         if (ready) listener(mapOf("type" to "automation", "id" to id, "last" to started))
         else listener?.invoke(mapOf("type" to "schedules_changed"))
     }

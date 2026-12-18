@@ -73,7 +73,7 @@ class AutomationsScreen extends StatelessWidget {
               const SizedBox(height: 12),
             ],
             Text(
-              'Use Background or Compact and keep Zenith connected. Android may delay runs to save battery.',
+              'Use Background or Compact and keep Skyfall connected. Android may delay runs to save battery.',
               style: Theme.of(context).textTheme.bodySmall,
             ),
           ],

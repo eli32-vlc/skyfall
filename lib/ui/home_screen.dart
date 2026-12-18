@@ -56,7 +56,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         final compact =
             MediaQuery.sizeOf(context).width <
             MediaQuery.textScalerOf(context).scale(16) * 21;
-        final action = c.activeRun == null ? 'Ask Zenith' : 'View Task';
+        final action = c.activeRun == null ? 'Ask Skyfall' : 'View Task';
         const tabs = [
           ('Setup', FontAwesomeIcons.sliders),
           ('Models', FontAwesomeIcons.microchip),

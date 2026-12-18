@@ -52,9 +52,9 @@ void main() {
     });
   });
 
-  test('Zenith icon cannot be selected by ID or image coordinates', () async {
+  test('Skyfall icon cannot be selected by ID or image coordinates', () async {
     phone.fields.add({
-      'text': 'Ask Zenith',
+      'text': 'Ask Skyfall',
       'package': 'example.launcher',
       'clickable': true,
       'cx': 50,
@@ -87,7 +87,7 @@ void main() {
   });
 
   test(
-    'a contact named Zenith remains selectable by ID and position',
+    'a contact named Skyfall remains selectable by ID and position',
     () async {
       phone.fields.add({
         'package': 'example.contacts',

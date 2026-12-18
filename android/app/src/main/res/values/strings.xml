@@ -1,4 +1,4 @@
 <resources>
     <string name="volume_shortcut_summary">Open the Zenith Skyfall card</string>
-    <string name="volume_shortcut_description">Hold both volume keys to open Zenith or return to your current task. Unlock your phone to see the card. This shortcut does not grant Zenith access to screen content.</string>
+    <string name="volume_shortcut_description">Hold both volume keys to open Skyfall or return to your current task. Unlock your phone to see the card. This shortcut does not grant Skyfall access to screen content.</string>
 </resources>

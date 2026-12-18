@@ -133,7 +133,7 @@
         <activity-alias
             android:name=".assistant.AskLuna"
             android:targetActivity=".assistant.LunaAssistActivity"
-            android:label="Ask Zenith"
+            android:label="Ask Skyfall"
             android:enabled="false"
             android:exported="true">
             <intent-filter>

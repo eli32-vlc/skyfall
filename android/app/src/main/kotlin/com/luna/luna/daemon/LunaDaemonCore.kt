@@ -499,7 +499,7 @@ class LunaDaemonCore(
 
     private fun launchApp(packageName: String, displayId: Int, resume: Boolean = false): JSONObject {
         if (packageName.equals("com.luna.luna", ignoreCase = true)) {
-            return JSONObject().put("ok", false).put("error", "Zenith cannot launch itself")
+            return JSONObject().put("ok", false).put("error", "Skyfall cannot launch itself")
         }
         if (!packageName.matches(Regex("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)*"))) {
             return JSONObject().put("ok", false).put("error", "Invalid package name")

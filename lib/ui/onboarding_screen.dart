@@ -37,7 +37,7 @@ class PermissionsOnboardingScreen extends StatelessWidget {
                         _PermRow(
                           icon: FontAwesomeIcons.layerGroup,
                           title: 'Draw Over Apps',
-                          subtitle: 'Show Zenith over your current app',
+                          subtitle: 'Show Skyfall over your current app',
                           granted: st.overlayPermission,
                           actionLabel: 'Allow',
                           onAction: () => c.bridge.requestOverlayPermission(),
@@ -66,7 +66,7 @@ class PermissionsOnboardingScreen extends StatelessWidget {
                         _PermRow(
                           icon: FontAwesomeIcons.wandMagicSparkles,
                           title: 'Default Assistant',
-                          subtitle: 'Open Zenith with a gesture',
+                          subtitle: 'Open Skyfall with a gesture',
                           granted: st.isDefaultAssistant,
                           actionLabel: 'Set',
                           onAction: () => c.setDefaultAssistant(),

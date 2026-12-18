@@ -144,7 +144,7 @@ private class LunaRuntime(context: Context) : ContextWrapper(context) {
                 Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
                     addCategory(Intent.CATEGORY_OPENABLE)
                     type = "text/plain"
-                    putExtra(Intent.EXTRA_TITLE, "Zenith-Debug.txt")
+                    putExtra(Intent.EXTRA_TITLE, "Skyfall-Debug.txt")
                 }, SAVE_LOG,
             )
         } catch (_: Exception) {
@@ -217,7 +217,7 @@ private class LunaRuntime(context: Context) : ContextWrapper(context) {
                 }
                 null
             } catch (_: Exception) {
-                "Check the Zenith Voice ZIP and free up 350 MB, then retry."
+                "Check the Skyfall Voice ZIP and free up 350 MB, then retry."
             }
             mainHandler.post {
                 voicePicker = null

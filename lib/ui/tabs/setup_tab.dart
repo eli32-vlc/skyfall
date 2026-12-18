@@ -172,7 +172,7 @@ class _Readiness extends StatelessWidget {
     final c = controller;
     final backend = c.status.activeMode == 'shizuku' ? 'Shizuku' : 'Root';
     final (state, detail) = c.activeRun != null
-        ? ('Working', 'Zenith is running a task.')
+        ? ('Working', 'Skyfall is running a task.')
         : !c.status.connected
         ? ('Not Connected', 'Connect Shizuku or Root to start.')
         : !c.apiConfig.isConfigured

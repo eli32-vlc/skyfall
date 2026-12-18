@@ -37,7 +37,7 @@ class VoiceScreen extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     const Text(
-                      'Import the Zenith Voice ZIP for offline dictation and spoken replies. Chat and automation work without it.',
+                      'Import the Skyfall Voice ZIP for offline dictation and spoken replies. Chat and automation work without it.',
                     ),
                     if (c.importError != null) ...[
                       const SizedBox(height: 12),
@@ -140,7 +140,7 @@ class ShortcutsScreen extends StatelessWidget {
         listenable: c,
         builder: (context, _) => LunaResponsiveBody(
           children: [
-            const LunaSectionLabel('Open Zenith'),
+            const LunaSectionLabel('Open Skyfall'),
             LunaSectionCard(
               child: Column(
                 children: [
@@ -162,7 +162,7 @@ class ShortcutsScreen extends StatelessWidget {
                     onTap: c.openAssistantSettings,
                     subtitle: c.status.isDefaultAssistant
                         ? 'Swipe from a bottom corner or hold Home.'
-                        : 'Select Zenith in Android settings.',
+                        : 'Select Skyfall in Android settings.',
                     trailing: c.status.isDefaultAssistant
                         ? const FaIcon(
                             FontAwesomeIcons.circleCheck,
@@ -178,7 +178,7 @@ class ShortcutsScreen extends StatelessWidget {
                     LunaSettingTile(
                       icon: FontAwesomeIcons.volumeHigh,
                       title: 'Volume Keys',
-                      subtitle: 'In Accessibility, select Zenith and choose Hold Volume Keys. Hold both keys for 3 seconds to open the card.',
+                      subtitle: 'In Accessibility, select Skyfall and choose Hold Volume Keys. Hold both keys for 3 seconds to open the card.',
                       onTap: () async {
                         final opened = await c.bridge
                             .openAccessibilitySettings();
@@ -203,7 +203,7 @@ class ShortcutsScreen extends StatelessWidget {
                         : c.powerNotice ??
                               (c.status.powerButtonTrigger
                                   ? 'Configured. Hold Power to test it.'
-                                  : 'Use Zenith as your digital assistant.'),
+                                  : 'Use Skyfall as your digital assistant.'),
                     value: c.status.powerButtonTrigger,
                     onChanged: c.settingPower ? null : c.setPowerButtonTrigger,
                   ),
@@ -228,8 +228,8 @@ class ShortcutsScreen extends StatelessWidget {
                   const Divider(indent: 56),
                   LunaToggleTile(
                     icon: FontAwesomeIcons.windowMaximize,
-                    title: 'Ask Zenith Icon',
-                    subtitle: 'Add a second app icon that opens the card. If your phone supports double or triple press, choose Ask Zenith in Side Key settings.',
+                    title: 'Ask Skyfall Icon',
+                    subtitle: 'Add a second app icon that opens the card. If your phone supports double or triple press, choose Ask Skyfall in Side Key settings.',
                     value: c.status.askLunaIcon,
                     onChanged: (enabled) async {
                       final changed = await c.bridge.setAskLunaIcon(enabled);
@@ -238,7 +238,7 @@ class ShortcutsScreen extends StatelessWidget {
                         ScaffoldMessenger.of(context).showSnackBar(
                           const SnackBar(
                             content: Text(
-                              'Android couldn’t change the Ask Zenith icon.',
+                              'Android couldn’t change the Ask Skyfall icon.',
                             ),
                           ),
                         );
@@ -255,7 +255,7 @@ class ShortcutsScreen extends StatelessWidget {
                       ScaffoldMessenger.of(context).showSnackBar(
                         SnackBar(
                           content: Text(
-                            added ? 'Zenith is in Quick Settings.' : 'Edit Quick Settings and drag Zenith into your tiles.',
+                            added ? 'Skyfall is in Quick Settings.' : 'Edit Quick Settings and drag Skyfall into your tiles.',
                           ),
                         ),
                       );
@@ -266,7 +266,7 @@ class ShortcutsScreen extends StatelessWidget {
             ),
             const SizedBox(height: 16),
             const Text(
-              'If your phone reserves the power button, use the Zenith tile in Quick Settings.',
+              'If your phone reserves the power button, use the Skyfall tile in Quick Settings.',
             ),
           ],
         ),

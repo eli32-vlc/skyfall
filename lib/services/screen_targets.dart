@@ -79,7 +79,7 @@ class ScreenTargets {
             node['package'] == ui['homePackage'] &&
             const {
               'zenith skyfall',
-              'ask zenith',
+              'ask skyfall',
             }.contains(label.toLowerCase()) &&
             node['clickable'] == true) {
           _blocked.add(node);

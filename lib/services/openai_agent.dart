@@ -752,7 +752,7 @@ class OpenAiAgent {
                   index: stepNum,
                   action: 'blocked',
                   detail: self
-                      ? 'Zenith cannot launch itself'
+                      ? 'Skyfall cannot launch itself'
                       : '$pkg not in allowlist',
                   timestamp: DateTime.now(),
                   ok: false,
@@ -1115,7 +1115,7 @@ class OpenAiAgent {
       )
       ..writeln('Workflow (Strict, minimal steps):')
       ..writeln(
-        'Never open Zenith itself, tap its launcher icon or change its settings.',
+        'Never open Skyfall itself, tap its launcher icon or change its settings.',
       )
       ..writeln(
         '1. Start by calling update_todo to plan concise steps (you may pair update_todo with your first action).',

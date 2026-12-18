@@ -315,7 +315,7 @@ class LunaOverlayService : Service() {
     }
     private val power by lazy { getSystemService(PowerManager::class.java) }
     private val taskCpu by lazy {
-        power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Zenith:Task").apply {
+        power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Skyfall:Task").apply {
             setReferenceCounted(false)
         }
     }
@@ -532,12 +532,12 @@ class LunaOverlayService : Service() {
                 "paused" -> "Paused · Return to task"
                 "manual" -> "You’re in control · Return to task"
                 "takeover" -> "Your turn · Tap to take over"
-                "clarify" -> "Zenith needs your input"
+                "clarify" -> "Skyfall needs your input"
                 "confirm" -> "Waiting for your confirmation"
                 "done" -> "Reply ready · Tap to read"
                 "report" -> "Progress report · Tap to read"
                 "error" -> "Task failed · Tap for details"
-                else -> "Tap to ask Zenith"
+                else -> "Tap to ask Skyfall"
             })
             .setContentIntent(PendingIntent.getActivity(this, 19, Intent(this, LunaAssistActivity::class.java)
                 .setAction(LunaAssistActivity.SHOW_TASK)
@@ -635,7 +635,7 @@ class LunaOverlayService : Service() {
 
         val headerClose = FrameLayout(this).apply {
             layoutParams = LinearLayout.LayoutParams(dp(48), dp(48))
-            contentDescription = "Hide Zenith"
+            contentDescription = "Hide Skyfall"
             setOnClickListener { setBoxExpanded(false) }
         }
         headerClose.addView(
@@ -1072,7 +1072,7 @@ class LunaOverlayService : Service() {
         }
 
         val edit = EditText(this).apply {
-            hint = "Ask Zenith"
+            hint = "Ask Skyfall"
             setHintTextColor(Color.parseColor("#6A657C"))
             setTextColor(Color.parseColor("#1A1724"))
             textSize = 18f
@@ -1275,7 +1275,7 @@ class LunaOverlayService : Service() {
         } catch (e: Exception) {
             listeningVoice = false
             setBoxExpanded(true)
-            showMessage("Couldn’t open the microphone. Try opening Zenith first.")
+            showMessage("Couldn’t open the microphone. Try opening Skyfall first.")
         }
     }
 
@@ -1527,7 +1527,7 @@ class LunaOverlayService : Service() {
             currentStatus == "clarify" -> "Your Answer"
             isActiveTask -> "Add Instructions"
             hasReply -> "Ask a Follow-Up"
-            else -> "Ask Zenith"
+            else -> "Ask Skyfall"
         }
     }
 
