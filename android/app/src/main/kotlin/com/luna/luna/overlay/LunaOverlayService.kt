@@ -1547,7 +1547,8 @@ class LunaOverlayService : Service() {
         val metrics = resources.displayMetrics
         val width = minOf(metrics.widthPixels, dp(520)) - dp(48)
         val wanted = if (previewLarge) metrics.heightPixels * 58 / 100 else metrics.heightPixels * 26 / 100
-        val h = minOf(wanted, width * lastSourceH / lastSourceW)
+        // Never narrower than the two 48dp corner buttons side by side.
+        val h = maxOf(minOf(wanted, width * lastSourceH / lastSourceW), dp(100) * lastSourceH / lastSourceW)
         val w = h * lastSourceW / lastSourceH
         val params = frame.layoutParams
         if (params.width != w || params.height != h) {
