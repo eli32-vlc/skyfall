@@ -23,6 +23,8 @@ class OpenAiAgent {
   // App left open on the background display, so follow-ups continue in it.
   String _backgroundApp = '';
   int _backgroundDisplay = -1;
+  // An automation opened another app on top of the chat's app.
+  bool _backgroundCovered = false;
 
   void remember(TaskRun turn) => _conversation.add(turn);
 
@@ -262,6 +264,18 @@ class OpenAiAgent {
     // An app removed from App Access is not carried into the next request.
     if (!allowAllApps && !allowedApps.contains(_backgroundApp)) {
       _backgroundApp = '';
+    }
+    if (!scheduled &&
+        useBackgroundDisplay &&
+        _backgroundCovered &&
+        _backgroundApp.isNotEmpty) {
+      final front = await bridge.launchApp(
+        _backgroundApp,
+        targetDisplayId,
+        resume: true,
+      );
+      if (front['ok'] != true) _backgroundApp = '';
+      _backgroundCovered = false;
     }
     final resumedApp = scheduled || !useBackgroundDisplay ? '' : _backgroundApp;
     if (resumedApp.isNotEmpty) emit(run.copyWith(currentApp: resumedApp));
@@ -789,7 +803,7 @@ class OpenAiAgent {
             if (launch['ok'] != true) {
               history.add('Launch failed: ${launch['error'] ?? pkg}');
               usingBackgroundApp = false;
-              _backgroundApp = '';
+              if (!scheduled) _backgroundApp = '';
             } else if (usingBackgroundApp &&
                 launch['displayId'] is int &&
                 launch['displayId'] > 0 &&
@@ -798,9 +812,12 @@ class OpenAiAgent {
               emit(run.copyWith(displayId: targetDisplayId));
             }
             if (launch['ok'] == true) {
-              if (usingBackgroundApp) {
+              if (usingBackgroundApp && scheduled) {
+                _backgroundCovered = true;
+              } else if (usingBackgroundApp) {
                 _backgroundApp = pkg;
                 _backgroundDisplay = targetDisplayId;
+                _backgroundCovered = false;
               }
               await _waitForLayout(targetDisplayId, launchClock, package: pkg);
             }
