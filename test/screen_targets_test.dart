@@ -12,6 +12,7 @@ class _Display extends LunaBridge {
     expect(displayId, 7);
     return {
       'displayId': display,
+      'homePackage': 'example.launcher',
       'nodes': [
         ...fields,
         {'text': 'Clock', 'cx': 300, 'cy': 120},
@@ -54,12 +55,14 @@ void main() {
   test('Luna icon cannot be selected by ID or image coordinates', () async {
     phone.fields.add({
       'text': 'Ask Luna',
+      'package': 'example.launcher',
       'clickable': true,
       'cx': 50,
       'cy': 50,
     });
     phone.fields.add({
       'text': 'Luna',
+      'package': 'example.launcher',
       'clickable': true,
       'cx': 150,
       'cy': 150,
@@ -81,6 +84,30 @@ void main() {
         isNull,
       );
     }
+  });
+
+  test('a contact named Luna remains selectable by ID and position', () async {
+    phone.fields.add({
+      'package': 'example.contacts',
+      'text': 'Luna',
+      'clickable': true,
+      'cx': 150,
+      'cy': 150,
+    });
+    await screen.read(phone);
+    expect(screen.controls.first['label'], 'Luna');
+    expect(
+      (await screen.resolve({'action': 'click_node', 'id': 1}, phone))?['x'],
+      150,
+    );
+    expect(
+      (await screen.resolve({
+        'action': 'tap',
+        'x': 100,
+        'y': 100,
+      }, phone))?['y'],
+      150,
+    );
   });
 
   test('the virtual display supplies exact native centers, not rounded grid points', () async {

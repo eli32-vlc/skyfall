@@ -460,6 +460,11 @@ private class LunaRuntime(context: Context) : ContextWrapper(context) {
                     if (foreground && screenUnavailable()) {
                         res = JSONObject().put("ok", false).put("locked", true)
                     }
+                    if (method == "dump_ui" && res.has("nodes")) {
+                        val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+                        val launcher = packageManager.resolveActivity(home, PackageManager.MATCH_DEFAULT_ONLY)
+                        res.put("homePackage", launcher?.activityInfo?.packageName)
+                    }
                     if (debugging) {
                         val numbers = paramsMap.filterValues { it is Number }.toMutableMap()
                         numbers["ms"] = android.os.SystemClock.elapsedRealtime() - start
