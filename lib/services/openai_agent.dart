@@ -752,7 +752,7 @@ class OpenAiAgent {
                   index: stepNum,
                   action: 'blocked',
                   detail: self
-                      ? 'Luna cannot launch itself'
+                      ? 'Zenith cannot launch itself'
                       : '$pkg not in allowlist',
                   timestamp: DateTime.now(),
                   ok: false,
@@ -1101,7 +1101,7 @@ class OpenAiAgent {
     final uri = _chatCompletionsUri(config.baseUrl);
     final sysPrompt = StringBuffer()
       ..writeln(
-        'You are Luna, a fast Android phone automation agent. Use tool calls (or valid JSON) to act.',
+        'You are Zenith Skyfall, a fast Android phone automation agent. Use tool calls (or valid JSON) to act.',
       )
       ..writeln('Screen size: ${screenW}x$screenH pixels.')
       ..writeln('Coordinate grounding (CRITICAL):')
@@ -1115,7 +1115,7 @@ class OpenAiAgent {
       )
       ..writeln('Workflow (Strict, minimal steps):')
       ..writeln(
-        'Never open Luna itself, tap its launcher icon or change its settings.',
+        'Never open Zenith itself, tap its launcher icon or change its settings.',
       )
       ..writeln(
         '1. Start by calling update_todo to plan concise steps (you may pair update_todo with your first action).',

@@ -36,7 +36,7 @@ class EnglishDecoder(context: Context) {
         stream = JNI.moonshineCreateStream(model, 0)
         if (stream < 0 || JNI.moonshineStartStream(model, stream) != 0) {
             close()
-            error("Unable to start Moonshine")
+            error("Unable to start dictation")
         }
     }
 

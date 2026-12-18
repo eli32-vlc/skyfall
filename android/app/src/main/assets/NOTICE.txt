@@ -1,4 +1,4 @@
-Luna uses Kyutai Pocket TTS 100M for offline English speech.
+Zenith Skyfall uses Kyutai Pocket TTS 100M for offline English speech.
 https://huggingface.co/kyutai/pocket-tts
 ONNX export by KevinAHM, INT8 conversion and packaging by sherpa-onnx.
 https://huggingface.co/csukuangfj2/sherpa-onnx-pocket-tts-int8-2026-01-26
@@ -12,3 +12,5 @@ https://github.com/k2-fsa/sherpa-onnx
 ONNX Runtime, Microsoft Corporation, MIT (pocket/ORT-LICENSE.txt)
 English input: Moonshine small streaming (Moonshine-LICENSE.txt)
 https://huggingface.co/moonshine-ai/model
+Icons: Font Awesome Free 7 by Fonticons, Inc., SIL OFL 1.1 (font), CC BY 4.0 (icons)
+https://fontawesome.com/license/free

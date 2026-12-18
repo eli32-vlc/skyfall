@@ -121,7 +121,7 @@ object LunaDaemonManager {
         activeToken = token
         activePort = port
 
-        // Kill any previous Luna daemon listening on our port
+        // Kill any previous Zenith daemon listening on our port
         runCommand(suPrefix + listOf("pkill -f com.luna.luna.daemon.LunaDaemonMain 2>/dev/null || true"))
 
         val launchCmd =
@@ -201,7 +201,7 @@ object LunaDaemonManager {
         return JSONObject()
             .put("ok", active)
             .put("isDefaultAssistant", active)
-            .put("error", if (active) null else "Select Luna in Android Settings → Default apps → Digital assistant.")
+            .put("error", if (active) null else "Select Zenith in Android Settings → Default apps → Digital assistant.")
     }
 
     private fun disconnected() =

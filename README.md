@@ -1,17 +1,12 @@
-# luna
+# Zenith Skyfall
 
-A new Flutter project.
+An Android assistant that runs tasks in apps on a background screen while you keep using your phone.
 
-## Getting Started
+## Build
 
-This project is a starting point for a Flutter application.
+```bash
+flutter test
+flutter build apk --release
+```
 
-A few resources to get you started if this is your first Flutter project:
-
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
-
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+Phone control needs Shizuku or Root. Add a chat-completions endpoint, model and key under Models.

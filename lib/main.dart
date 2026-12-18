@@ -44,7 +44,7 @@ class _LunaAppState extends State<LunaApp> {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Luna',
+      title: 'Zenith Skyfall',
       debugShowCheckedModeBanner: false,
       theme: buildLunaTheme(),
       home: HomeScreen(controller: _controller),

@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 
 import '../luna_theme.dart';
 
@@ -85,8 +85,8 @@ class LunaStatusPill extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(
-            active ? LucideIcons.check : LucideIcons.minus,
+          FaIcon(
+            active ? FontAwesomeIcons.check : FontAwesomeIcons.minus,
             size: 18,
             color: color,
           ),
@@ -172,8 +172,10 @@ class LunaOption extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(width: 12),
-                Icon(
-                  selected ? LucideIcons.circleCheck : LucideIcons.circle,
+                FaIcon(
+                  selected
+                      ? FontAwesomeIcons.circleCheck
+                      : FontAwesomeIcons.circle,
                   size: 24,
                   color: selected ? LunaColors.text : LunaColors.border,
                 ),
@@ -187,7 +189,7 @@ class LunaOption extends StatelessWidget {
 }
 
 class LunaSettingTile extends StatelessWidget {
-  final IconData icon;
+  final FaIconData icon;
   final String title;
   final String? subtitle;
   final String? value;
@@ -209,15 +211,15 @@ class LunaSettingTile extends StatelessWidget {
     final theme = Theme.of(context).textTheme;
     return LayoutBuilder(
       builder: (context, box) {
-        final stack =
-            trailing != null &&
+        final narrow =
             box.maxWidth < MediaQuery.textScalerOf(context).scale(16) * 19;
+        final stack = trailing != null && narrow;
         return ListTile(
           contentPadding: const EdgeInsets.symmetric(
             horizontal: 16,
             vertical: 4,
           ),
-          leading: Icon(icon, size: 23, color: LunaColors.text),
+          leading: narrow ? null : LunaIconBadge(icon),
           title: Wrap(
             spacing: 12,
             runSpacing: 4,
@@ -250,9 +252,9 @@ class LunaSettingTile extends StatelessWidget {
               ? null
               : trailing ??
                     (onTap != null
-                        ? const Icon(
-                            LucideIcons.chevronRight,
-                            size: 20,
+                        ? const FaIcon(
+                            FontAwesomeIcons.chevronRight,
+                            size: 14,
                             color: LunaColors.subtle,
                           )
                         : null),
@@ -264,7 +266,7 @@ class LunaSettingTile extends StatelessWidget {
 }
 
 class LunaToggleTile extends StatelessWidget {
-  final IconData icon;
+  final FaIconData icon;
   final String title;
   final String? subtitle;
   final bool value;
@@ -281,15 +283,42 @@ class LunaToggleTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final narrow =
+        MediaQuery.sizeOf(context).width <
+        MediaQuery.textScalerOf(context).scale(16) * 21;
     return SwitchListTile(
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-      secondary: Icon(icon, size: 23, color: LunaColors.text),
+      secondary: narrow ? null : LunaIconBadge(icon),
       title: Text(title, style: Theme.of(context).textTheme.titleMedium),
       subtitle: subtitle == null
           ? null
           : Text(subtitle!, style: Theme.of(context).textTheme.bodyMedium),
       value: value,
       onChanged: onChanged,
+    );
+  }
+}
+
+/// Round tinted holder that gives every settings row the same icon footprint.
+class LunaIconBadge extends StatelessWidget {
+  final FaIconData icon;
+
+  const LunaIconBadge(this.icon, {super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return ExcludeSemantics(
+      child: Container(
+        width: 40,
+        height: 40,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: scheme.primaryContainer,
+          shape: BoxShape.circle,
+        ),
+        child: FaIcon(icon, size: 17, color: scheme.onPrimaryContainer),
+      ),
     );
   }
 }

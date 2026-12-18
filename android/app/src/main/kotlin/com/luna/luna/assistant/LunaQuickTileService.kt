@@ -13,7 +13,7 @@ class LunaQuickTileService : TileService() {
         super.onStartListening()
         qsTile?.apply {
             state = Tile.STATE_ACTIVE
-            label = "Luna"
+            label = "Zenith Skyfall"
             updateTile()
         }
     }

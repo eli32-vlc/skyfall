@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 
 import '../../state/luna_controller.dart';
 import '../screens/app_access_screen.dart';
@@ -32,7 +32,7 @@ class SetupTab extends StatelessWidget {
           child: Column(
             children: [
               LunaSettingTile(
-                icon: LucideIcons.power,
+                icon: FontAwesomeIcons.powerOff,
                 title: 'Shortcuts',
                 value: c.status.powerButtonTrigger
                     ? 'Hold Power'
@@ -43,7 +43,7 @@ class SetupTab extends StatelessWidget {
               ),
               const Divider(indent: 56),
               LunaSettingTile(
-                icon: LucideIcons.audioLines,
+                icon: FontAwesomeIcons.waveSquare,
                 title: 'Voice',
                 value: c.voiceProgress != null
                     ? '${c.voiceProgress}%'
@@ -56,7 +56,7 @@ class SetupTab extends StatelessWidget {
               ),
               const Divider(indent: 56),
               LunaSettingTile(
-                icon: LucideIcons.shieldCheck,
+                icon: FontAwesomeIcons.userShield,
                 title: 'Permissions',
                 value: !c.status.overlayPermission ? 'Allow Overlay' : null,
                 onTap: c.openPermissionsOnboarding,
@@ -70,7 +70,7 @@ class SetupTab extends StatelessWidget {
           child: Column(
             children: [
               LunaSettingTile(
-                icon: LucideIcons.monitorSmartphone,
+                icon: FontAwesomeIcons.mobileScreen,
                 title: 'Display',
                 value: !c.useBackground
                     ? 'This Screen'
@@ -81,7 +81,7 @@ class SetupTab extends StatelessWidget {
               ),
               const Divider(indent: 56),
               LunaSettingTile(
-                icon: LucideIcons.layoutGrid,
+                icon: FontAwesomeIcons.tableCellsLarge,
                 title: 'App Access',
                 value: c.allowAllApps
                     ? 'All Apps'
@@ -90,7 +90,7 @@ class SetupTab extends StatelessWidget {
               ),
               const Divider(indent: 56),
               LunaSettingTile(
-                icon: LucideIcons.calendarClock,
+                icon: FontAwesomeIcons.calendarDays,
                 title: 'Automations',
                 value: scheduled == 0 ? 'Off' : '$scheduled Active',
                 onTap: () => open(AutomationsScreen(controller: c)),
@@ -98,7 +98,7 @@ class SetupTab extends StatelessWidget {
               if (c.history.isNotEmpty) ...[
                 const Divider(indent: 56),
                 LunaSettingTile(
-                  icon: LucideIcons.history,
+                  icon: FontAwesomeIcons.clockRotateLeft,
                   title: 'Recent Tasks',
                   value: '${c.history.length}',
                   onTap: () => open(_History(controller: c)),
@@ -106,7 +106,7 @@ class SetupTab extends StatelessWidget {
               ],
               const Divider(indent: 56),
               LunaSettingTile(
-                icon: LucideIcons.bug,
+                icon: FontAwesomeIcons.bug,
                 title: 'Debug Mode',
                 value: c.bridge.debugging ? 'On' : 'Off',
                 onTap: () => open(DebugScreen(controller: c)),
@@ -172,7 +172,7 @@ class _Readiness extends StatelessWidget {
     final c = controller;
     final backend = c.status.activeMode == 'shizuku' ? 'Shizuku' : 'Root';
     final (state, detail) = c.activeRun != null
-        ? ('Working', 'Luna is running a task.')
+        ? ('Working', 'Zenith is running a task.')
         : !c.status.connected
         ? ('Not Connected', 'Connect Shizuku or Root to start.')
         : !c.apiConfig.isConfigured

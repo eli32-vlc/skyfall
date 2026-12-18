@@ -52,16 +52,16 @@ void main() {
     });
   });
 
-  test('Luna icon cannot be selected by ID or image coordinates', () async {
+  test('Zenith icon cannot be selected by ID or image coordinates', () async {
     phone.fields.add({
-      'text': 'Ask Luna',
+      'text': 'Ask Zenith',
       'package': 'example.launcher',
       'clickable': true,
       'cx': 50,
       'cy': 50,
     });
     phone.fields.add({
-      'text': 'Luna',
+      'text': 'Zenith Skyfall',
       'package': 'example.launcher',
       'clickable': true,
       'cx': 150,
@@ -72,7 +72,7 @@ void main() {
       'bottom': 200,
     });
     await screen.read(phone);
-    expect(screen.summary, isNot(contains('Luna')));
+    expect(screen.summary, isNot(contains('Zenith Skyfall')));
     expect(screen.controls.single['label'], 'Timers');
     expect(
       await screen.resolve({'action': 'tap', 'x': 33.5, 'y': 33.5}, phone),
@@ -86,29 +86,32 @@ void main() {
     }
   });
 
-  test('a contact named Luna remains selectable by ID and position', () async {
-    phone.fields.add({
-      'package': 'example.contacts',
-      'text': 'Luna',
-      'clickable': true,
-      'cx': 150,
-      'cy': 150,
-    });
-    await screen.read(phone);
-    expect(screen.controls.first['label'], 'Luna');
-    expect(
-      (await screen.resolve({'action': 'click_node', 'id': 1}, phone))?['x'],
-      150,
-    );
-    expect(
-      (await screen.resolve({
-        'action': 'tap',
-        'x': 100,
-        'y': 100,
-      }, phone))?['y'],
-      150,
-    );
-  });
+  test(
+    'a contact named Zenith remains selectable by ID and position',
+    () async {
+      phone.fields.add({
+        'package': 'example.contacts',
+        'text': 'Zenith Skyfall',
+        'clickable': true,
+        'cx': 150,
+        'cy': 150,
+      });
+      await screen.read(phone);
+      expect(screen.controls.first['label'], 'Zenith Skyfall');
+      expect(
+        (await screen.resolve({'action': 'click_node', 'id': 1}, phone))?['x'],
+        150,
+      );
+      expect(
+        (await screen.resolve({
+          'action': 'tap',
+          'x': 100,
+          'y': 100,
+        }, phone))?['y'],
+        150,
+      );
+    },
+  );
 
   test('the virtual display supplies exact native centers, not rounded grid points', () async {
     await screen.read(phone);

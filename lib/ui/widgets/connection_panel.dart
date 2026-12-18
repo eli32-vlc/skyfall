@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 
 import '../../state/luna_controller.dart';
 import '../luna_theme.dart';
@@ -18,7 +18,9 @@ class ConnectionPanel extends StatelessWidget {
     if (connected) {
       return LunaSectionCard(
         child: LunaSettingTile(
-          icon: mode == 'shizuku' ? LucideIcons.terminal : LucideIcons.shield,
+          icon: mode == 'shizuku'
+              ? FontAwesomeIcons.terminal
+              : FontAwesomeIcons.shieldHalved,
           title: backend,
           subtitle: 'Connected',
           trailing: TextButton(
@@ -35,7 +37,7 @@ class ConnectionPanel extends StatelessWidget {
         children: [
           Text('App Control', style: Theme.of(context).textTheme.titleMedium),
           const SizedBox(height: 2),
-          const Text('Lets Luna open apps, tap and type for you.'),
+          const Text('Lets Zenith open apps, tap and type for you.'),
           const SizedBox(height: 16),
           _BackendChoices(controller: c),
           const SizedBox(height: 12),
@@ -63,7 +65,7 @@ class _BackendChoices extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    Widget choice(String mode, String label, IconData icon) {
+    Widget choice(String mode, String label, FaIconData icon) {
       final selected = controller.preferredMode == mode;
       final foreground = selected ? LunaColors.text : LunaColors.muted;
       return Semantics(
@@ -85,7 +87,10 @@ class _BackendChoices extends StatelessWidget {
               borderRadius: BorderRadius.circular(14),
             ),
           ),
-          icon: Icon(selected ? LucideIcons.circleCheck : icon, size: 20),
+          icon: FaIcon(
+            selected ? FontAwesomeIcons.circleCheck : icon,
+            size: 20,
+          ),
           label: Text(label),
         ),
       );
@@ -94,8 +99,8 @@ class _BackendChoices extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, box) {
         final choices = [
-          choice('shizuku', 'Shizuku', LucideIcons.terminal),
-          choice('root', 'Root', LucideIcons.shield),
+          choice('shizuku', 'Shizuku', FontAwesomeIcons.terminal),
+          choice('root', 'Root', FontAwesomeIcons.shieldHalved),
         ];
         if (box.maxWidth <
             14 * MediaQuery.textScalerOf(context).scale(16) + 36) {

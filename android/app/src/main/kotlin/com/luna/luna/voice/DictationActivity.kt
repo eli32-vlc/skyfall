@@ -53,7 +53,7 @@ class DictationActivity : Activity() {
         sheet.addView(title)
         waveform = object : View(this) {
             val pen = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.parseColor("#225DD9")
+                color = Color.parseColor("#5B34D6")
                 strokeWidth = dp(4).toFloat()
                 strokeCap = Paint.Cap.ROUND
             }
@@ -70,7 +70,7 @@ class DictationActivity : Activity() {
             gravity = Gravity.CENTER
             maxLines = 4
             textSize = 16f
-            setTextColor(Color.parseColor("#374151"))
+            setTextColor(Color.parseColor("#3C3750"))
             setPadding(0, 0, 0, dp(14))
         }
         sheet.addView(transcript)
@@ -82,7 +82,7 @@ class DictationActivity : Activity() {
                 setTextColor(if (primary) Color.WHITE else Color.BLACK)
                 background = GradientDrawable().apply {
                     cornerRadius = dp(24).toFloat()
-                    setColor(Color.parseColor(if (primary) "#225DD9" else "#F1F3F6"))
+                    setColor(Color.parseColor(if (primary) "#5B34D6" else "#F3F0FA"))
                 }
                 setOnClickListener { click() }
             }
@@ -138,7 +138,7 @@ class DictationActivity : Activity() {
         val unavailable = code == SpeechRecognizer.ERROR_RECOGNIZER_BUSY
         title.text = when {
             permission -> "Microphone access is off"
-            unavailable -> "Couldn’t start Moonshine"
+            unavailable -> "Couldn’t start dictation"
             code == SpeechRecognizer.ERROR_NO_MATCH -> "I didn’t catch that"
             else -> "Microphone unavailable"
         }

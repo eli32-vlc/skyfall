@@ -1,18 +1,18 @@
 import 'dart:ui';
 
 import 'package:flutter/material.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 
-/// Warm paper surfaces, ink for actions, blue only for selection and focus.
+/// Violet-tinted surfaces, ink text, violet for actions and selection.
 class LunaColors {
-  static const seed = Color(0xFF2457D6);
-  static const bg = Color(0xFFF3F1EA);
-  static const surface = Color(0xFFFDFCF9);
-  static const surfaceAlt = Color(0xFFE9E6DC);
-  static const border = Color(0xFFDDD9CC);
-  static const text = Color(0xFF17181C);
-  static const muted = Color(0xFF55534B);
-  static const subtle = Color(0xFF6B685E);
+  static const seed = Color(0xFF5B34D6);
+  static const bg = Color(0xFFF5F2FA);
+  static const surface = Color(0xFFFFFFFF);
+  static const surfaceAlt = Color(0xFFEAE5F4);
+  static const border = Color(0xFFDAD3EA);
+  static const text = Color(0xFF1A1724);
+  static const muted = Color(0xFF524D63);
+  static const subtle = Color(0xFF6A657C);
   static const accent = seed;
   static const green = Color(0xFF17703A);
   static const greenTint = Color(0xFFDDEEDD);
@@ -48,8 +48,8 @@ ThemeData buildLunaTheme() {
       ).copyWith(
         primary: LunaColors.seed,
         onPrimary: Colors.white,
-        primaryContainer: const Color(0xFFDFE7FB),
-        onPrimaryContainer: const Color(0xFF153A91),
+        primaryContainer: const Color(0xFFEDE7FD),
+        onPrimaryContainer: const Color(0xFF2E1687),
         secondaryContainer: LunaColors.surfaceAlt,
         onSecondaryContainer: LunaColors.text,
         surface: LunaColors.bg,
@@ -84,7 +84,7 @@ ThemeData buildLunaTheme() {
   return ThemeData(
     useMaterial3: true,
     actionIconTheme: ActionIconThemeData(
-      backButtonIconBuilder: (_) => const Icon(LucideIcons.arrowLeft),
+      backButtonIconBuilder: (_) => const FaIcon(FontAwesomeIcons.arrowLeft),
     ),
     fontFamily: _body,
     textTheme: TextTheme(
@@ -103,7 +103,7 @@ ThemeData buildLunaTheme() {
     ),
     textSelectionTheme: const TextSelectionThemeData(
       cursorColor: LunaColors.seed,
-      selectionColor: Color(0x402457D6),
+      selectionColor: Color(0x405B34D6),
       selectionHandleColor: LunaColors.seed,
     ),
     pageTransitionsTheme: const PageTransitionsTheme(
@@ -160,12 +160,12 @@ ThemeData buildLunaTheme() {
       ),
       trackColor: WidgetStateProperty.resolveWith(
         (states) => states.contains(WidgetState.selected)
-            ? LunaColors.text
+            ? LunaColors.seed
             : LunaColors.surfaceAlt,
       ),
       trackOutlineColor: WidgetStateProperty.resolveWith(
         (states) => states.contains(WidgetState.selected)
-            ? LunaColors.text
+            ? LunaColors.seed
             : LunaColors.subtle,
       ),
     ),
@@ -215,7 +215,7 @@ ThemeData buildLunaTheme() {
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
-        backgroundColor: LunaColors.text,
+        backgroundColor: LunaColors.seed,
         foregroundColor: LunaColors.surface,
         minimumSize: const Size(48, 52),
         shape: buttonShape,
@@ -236,7 +236,7 @@ ThemeData buildLunaTheme() {
     navigationBarTheme: NavigationBarThemeData(
       backgroundColor: LunaColors.surface,
       surfaceTintColor: Colors.transparent,
-      indicatorColor: LunaColors.text,
+      indicatorColor: LunaColors.seed,
       height: 80,
       iconTheme: WidgetStateProperty.resolveWith(
         (states) => IconThemeData(
@@ -280,7 +280,7 @@ ThemeData buildLunaTheme() {
         fontSize: 17,
         color: LunaColors.subtle,
       ),
-      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 18),
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(14),
         borderSide: const BorderSide(color: LunaColors.border),

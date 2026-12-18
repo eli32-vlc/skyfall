@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 
 import '../../models/automation.dart';
 import '../../state/luna_controller.dart';
@@ -64,7 +64,7 @@ class AutomationsScreen extends StatelessWidget {
           children: [
             FilledButton.icon(
               onPressed: () => _edit(context),
-              icon: const Icon(LucideIcons.plus, size: 18),
+              icon: const FaIcon(FontAwesomeIcons.plus, size: 18),
               label: const Text('New Automation'),
             ),
             const SizedBox(height: 16),
@@ -73,7 +73,7 @@ class AutomationsScreen extends StatelessWidget {
               const SizedBox(height: 12),
             ],
             Text(
-              'Use Background or Compact and keep Luna connected. Android may delay runs to save battery.',
+              'Use Background or Compact and keep Zenith connected. Android may delay runs to save battery.',
               style: Theme.of(context).textTheme.bodySmall,
             ),
           ],
@@ -129,15 +129,17 @@ class AutomationsScreen extends StatelessWidget {
                     : controller.activeRun != null
                     ? null
                     : () => _change(context, 'run', {'id': task.id}),
-                icon: Icon(
-                  running ? LucideIcons.arrowUpRight : LucideIcons.play,
+                icon: FaIcon(
+                  running
+                      ? FontAwesomeIcons.arrowUpRightFromSquare
+                      : FontAwesomeIcons.play,
                   size: 16,
                 ),
                 label: Text(running ? 'View Task' : 'Run Now'),
               ),
               IconButton(
                 tooltip: 'Edit',
-                icon: const Icon(LucideIcons.pencil, size: 18),
+                icon: const FaIcon(FontAwesomeIcons.pen, size: 18),
                 onPressed: running ? null : () => _edit(context, task),
               ),
             ],
@@ -195,7 +197,7 @@ class _EditorState extends State<_Editor> {
             IconButton(
               onPressed: _delete,
               tooltip: 'Delete',
-              icon: const Icon(LucideIcons.trash2),
+              icon: const FaIcon(FontAwesomeIcons.trashCan),
             ),
         ],
       ),
@@ -215,7 +217,7 @@ class _EditorState extends State<_Editor> {
           const SizedBox(height: 16),
           LunaSectionCard(
             child: LunaSettingTile(
-              icon: LucideIcons.clock,
+              icon: FontAwesomeIcons.clock,
               title: time.format(context),
               subtitle: 'Local Time',
               onTap: () async {
