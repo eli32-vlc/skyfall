@@ -74,12 +74,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               Padding(
                 padding: const EdgeInsetsDirectional.only(end: 16),
                 child: compact
-                    ? IconButton.filledTonal(
+                    ? IconButton.filled(
                         onPressed: c.openFloatingCard,
                         tooltip: action,
                         icon: const Icon(LucideIcons.messageCircle),
                       )
-                    : FilledButton.tonalIcon(
+                    : FilledButton.icon(
                         onPressed: c.openFloatingCard,
                         icon: const Icon(LucideIcons.arrowUpRight, size: 20),
                         label: Text(action),

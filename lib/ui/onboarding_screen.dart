@@ -23,14 +23,9 @@ class PermissionsOnboardingScreen extends StatelessWidget {
               child: LunaResponsiveBody(
                 padding: const EdgeInsets.fromLTRB(20, 24, 20, 16),
                 children: [
-                  const Text(
+                  Text(
                     'Set Up Luna',
-                    style: TextStyle(
-                      fontSize: 26,
-                      fontWeight: FontWeight.w600,
-                      letterSpacing: -0.4,
-                      color: LunaColors.text,
-                    ),
+                    style: Theme.of(context).textTheme.headlineMedium,
                   ),
                   const SizedBox(height: 20),
                   ConnectionPanel(controller: c),
@@ -131,7 +126,7 @@ class _PermRow extends StatelessWidget {
                 size: 20,
                 color: LunaColors.green,
               )
-            : FilledButton.tonal(
+            : OutlinedButton(
                 key: const ValueKey('action'),
                 onPressed: onAction,
                 child: Text(actionLabel),

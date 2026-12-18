@@ -197,7 +197,7 @@ class _MainModelScreenState extends State<_MainModelScreen> {
                 Row(
                   children: [
                     Expanded(
-                      child: FilledButton.tonal(
+                      child: OutlinedButton(
                         onPressed: _testing ? null : _test,
                         child: Text(_testing ? 'Testing…' : 'Test'),
                       ),

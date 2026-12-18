@@ -83,7 +83,7 @@ class VoiceScreen extends StatelessWidget {
                                     ? 'Playing Preview'
                                     : 'Preparing Voice…')
                               : null),
-                      trailing: FilledButton.tonal(
+                      trailing: OutlinedButton(
                         onPressed: c.togglePreview,
                         child: Text(c.previewing ? 'Stop' : 'Preview'),
                       ),
@@ -149,7 +149,7 @@ class ShortcutsScreen extends StatelessWidget {
                       icon: LucideIcons.layers,
                       title: 'Draw Over Apps',
                       subtitle: 'Required for the floating card.',
-                      trailing: FilledButton.tonal(
+                      trailing: OutlinedButton(
                         onPressed: c.bridge.requestOverlayPermission,
                         child: const Text('Allow'),
                       ),
@@ -168,7 +168,7 @@ class ShortcutsScreen extends StatelessWidget {
                             LucideIcons.circleCheck,
                             color: LunaColors.green,
                           )
-                        : FilledButton.tonal(
+                        : OutlinedButton(
                             onPressed: c.setDefaultAssistant,
                             child: const Text('Set'),
                           ),

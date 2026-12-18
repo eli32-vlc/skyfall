@@ -56,7 +56,7 @@ class LunaSectionLabel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsetsDirectional.only(start: 4, bottom: 10, top: 4),
+      padding: const EdgeInsetsDirectional.only(start: 4, bottom: 10, top: 12),
       child: Semantics(
         header: true,
         child: Text(text, style: Theme.of(context).textTheme.titleLarge),
@@ -73,22 +73,22 @@ class LunaStatusPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final color = active ? LunaColors.green : LunaColors.muted;
     return AnimatedContainer(
       duration: const Duration(milliseconds: 220),
       curve: Curves.easeOutCubic,
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(
-        color: active ? const Color(0xFFE0F6EB) : scheme.surfaceContainerHigh,
-        borderRadius: BorderRadius.circular(99),
+        color: active ? LunaColors.greenTint : LunaColors.surfaceAlt,
+        borderRadius: BorderRadius.circular(8),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           Icon(
-            active ? LucideIcons.circleCheck : LucideIcons.circleMinus,
+            active ? LucideIcons.check : LucideIcons.minus,
             size: 18,
-            color: active ? LunaColors.green : LunaColors.muted,
+            color: color,
           ),
           const SizedBox(width: 6),
           Flexible(
@@ -97,11 +97,90 @@ class LunaStatusPill extends StatelessWidget {
               style: TextStyle(
                 fontSize: 16,
                 fontWeight: FontWeight.w600,
-                color: active ? const Color(0xFF11613E) : LunaColors.muted,
+                color: color,
               ),
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// One choice in a short exclusive list, with an optional measurement.
+class LunaOption extends StatelessWidget {
+  final String title;
+  final String subtitle;
+  final String? figure;
+  final bool selected;
+  final VoidCallback onTap;
+
+  const LunaOption({
+    super.key,
+    required this.title,
+    required this.subtitle,
+    this.figure,
+    required this.selected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context).textTheme;
+    return Semantics(
+      button: true,
+      selected: selected,
+      inMutuallyExclusiveGroup: true,
+      child: Material(
+        color: selected ? LunaColors.bg : LunaColors.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(14),
+          side: BorderSide(
+            color: selected ? LunaColors.text : LunaColors.border,
+            width: selected ? 2 : 1.5,
+          ),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Wrap(
+                        spacing: 12,
+                        alignment: WrapAlignment.spaceBetween,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Text(title, style: theme.titleMedium),
+                          if (figure != null)
+                            Text(
+                              figure!,
+                              style: theme.bodyMedium!.copyWith(
+                                fontFeatures: lunaFigures,
+                              ),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 2),
+                      Text(subtitle, style: theme.bodyMedium),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Icon(
+                  selected ? LucideIcons.circleCheck : LucideIcons.circle,
+                  size: 24,
+                  color: selected ? LunaColors.text : LunaColors.border,
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -146,7 +225,11 @@ class LunaSettingTile extends StatelessWidget {
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               Text(title, style: theme.titleMedium),
-              if (value != null) Text(value!, style: theme.bodyMedium),
+              if (value != null)
+                Text(
+                  value!,
+                  style: theme.bodyMedium!.copyWith(fontFeatures: lunaFigures),
+                ),
             ],
           ),
           subtitle: subtitle == null && !stack
@@ -167,7 +250,11 @@ class LunaSettingTile extends StatelessWidget {
               ? null
               : trailing ??
                     (onTap != null
-                        ? const Icon(LucideIcons.chevronRight, size: 20)
+                        ? const Icon(
+                            LucideIcons.chevronRight,
+                            size: 20,
+                            color: LunaColors.subtle,
+                          )
                         : null),
           onTap: onTap,
         );

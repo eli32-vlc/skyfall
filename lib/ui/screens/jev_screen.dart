@@ -174,7 +174,7 @@ class _JevScreenState extends State<JevScreen> {
                   Row(
                     children: [
                       Expanded(
-                        child: FilledButton.tonal(
+                        child: OutlinedButton(
                           onPressed: busy ? null : () => submit(test: true),
                           child: const Text('Test'),
                         ),

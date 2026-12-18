@@ -23,6 +23,8 @@ class SetupTab extends StatelessWidget {
 
     return LunaResponsiveBody(
       children: [
+        _Readiness(controller: c),
+        const SizedBox(height: 20),
         ConnectionPanel(controller: c),
         const SizedBox(height: 20),
         const LunaSectionLabel('Assistant'),
@@ -125,38 +127,32 @@ class SetupTab extends StatelessWidget {
       builder: (sheet) => SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-          child: RadioGroup<int>(
-            groupValue: controller.useBackground ? controller.backgroundDpi : 0,
-            onChanged: (choice) => Navigator.pop(sheet, choice),
-            child: const Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                LunaSectionLabel('Task Display'),
-                RadioListTile<int>(
-                  value: 320,
-                  title: Text('Background'),
-                  subtitle: Text('720 × 1280 · 320 dpi'),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 10,
+            children: [
+              const LunaSectionLabel('Task Display'),
+              for (final (value, title, figure, detail) in const [
+                (320, 'Background', '360 × 640 dp', 'Apps run out of sight.'),
+                (280, 'Compact', '411 × 731 dp', 'Fits more in each app.'),
+                (0, 'This Screen', null, 'Works on your unlocked phone.'),
+              ])
+                LunaOption(
+                  title: title,
+                  figure: figure,
+                  subtitle: detail,
+                  selected:
+                      value ==
+                      (controller.useBackground ? controller.backgroundDpi : 0),
+                  onTap: () => Navigator.pop(sheet, value),
                 ),
-                RadioListTile<int>(
-                  value: 280,
-                  title: Text('Compact'),
-                  subtitle: Text(
-                    '720 × 1280 · 280 dpi\nFit more in each background app.',
-                  ),
+              const Padding(
+                padding: EdgeInsets.fromLTRB(4, 6, 4, 0),
+                child: Text(
+                  'Applies to the next task. Background and Compact support scheduled tasks and keep working while locked. Unlock to approve actions.',
                 ),
-                RadioListTile<int>(
-                  value: 0,
-                  title: Text('This Screen'),
-                  subtitle: Text('Work directly on your unlocked phone.'),
-                ),
-                Padding(
-                  padding: EdgeInsets.all(16),
-                  child: Text(
-                    'Changes apply to the next task. Both background sizes support scheduled tasks and can keep working while locked. Unlock to approve actions.',
-                  ),
-                ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ),
@@ -164,6 +160,40 @@ class SetupTab extends StatelessWidget {
     if (dpi != null) {
       await controller.setUseBackground(dpi != 0, compact: dpi == 280);
     }
+  }
+}
+
+class _Readiness extends StatelessWidget {
+  final LunaController controller;
+  const _Readiness({required this.controller});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = controller;
+    final backend = c.status.activeMode == 'shizuku' ? 'Shizuku' : 'Root';
+    final (state, detail) = c.activeRun != null
+        ? ('Working', 'Luna is running a task.')
+        : !c.status.connected
+        ? ('Not Connected', 'Connect Shizuku or Root to start.')
+        : !c.apiConfig.isConfigured
+        ? ('Model Needed', 'Add your API in Models.')
+        : ('Ready', '$backend · ${c.apiConfig.model}');
+    final theme = Theme.of(context).textTheme;
+    return Padding(
+      padding: const EdgeInsetsDirectional.only(start: 4, top: 8),
+      child: Semantics(
+        container: true,
+        liveRegion: true,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(state, style: theme.headlineMedium!.copyWith(fontSize: 40)),
+            const SizedBox(height: 4),
+            Text(detail, style: theme.bodyLarge),
+          ],
+        ),
+      ),
+    );
   }
 }
 
