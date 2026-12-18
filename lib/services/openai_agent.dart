@@ -259,6 +259,10 @@ class OpenAiAgent {
         _backgroundApp = '';
       }
     }
+    // An app removed from App Access is not carried into the next request.
+    if (!allowAllApps && !allowedApps.contains(_backgroundApp)) {
+      _backgroundApp = '';
+    }
     final resumedApp = scheduled || !useBackgroundDisplay ? '' : _backgroundApp;
     if (resumedApp.isNotEmpty) emit(run.copyWith(currentApp: resumedApp));
 
