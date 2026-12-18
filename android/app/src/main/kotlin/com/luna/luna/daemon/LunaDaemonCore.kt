@@ -217,7 +217,8 @@ class LunaDaemonCore(
 
             "shutdown" -> {
                 executor.execute {
-                    Thread.sleep(50)
+                    // A second shutdown can interrupt this wait; stop either way.
+                    runCatching { Thread.sleep(50) }
                     stop()
                 }
                 JSONObject().put("ok", true)

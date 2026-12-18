@@ -463,6 +463,11 @@ class LunaOverlayService : Service() {
                 if ((promptArrived || newAnswer) && !expanded && !listeningVoice && unlocked) {
                     setBoxExpanded(true, passive = true)
                 }
+                // Android may have hidden the open card while the task ran; show the reply in the fallback.
+                if ((promptArrived || newAnswer) && alreadyOpen && cardHost == null) {
+                    mainHandler.removeCallbacks(checkCardFocus)
+                    mainHandler.postDelayed(checkCardFocus, 650)
+                }
                 if (newAnswer && hasReply && alreadyOpen && !listeningVoice && unlocked &&
                     voicePrefs.getBoolean("auto", false)) readReply()
                 refreshUi()
