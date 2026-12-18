@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+
 import '../../state/luna_controller.dart';
-import '../luna_theme.dart';
 import '../widgets/luna_components.dart';
 
 class AppAccessScreen extends StatefulWidget {
@@ -29,17 +29,14 @@ class _AppAccessScreenState extends State<AppAccessScreen> {
         }).toList();
 
         return Scaffold(
-          appBar: AppBar(title: const Text('App access')),
+          appBar: AppBar(title: const Text('App Access')),
           body: Column(
             children: [
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
                 child: LunaSectionCard(
                   child: SwitchListTile(
-                    title: const Text(
-                      'Allow all apps',
-                      style: TextStyle(fontSize: 15, fontWeight: FontWeight.w500),
-                    ),
+                    title: const Text('Allow All Apps'),
                     value: c.allowAllApps,
                     onChanged: (v) => c.setAllowAllApps(v),
                   ),
@@ -52,7 +49,7 @@ class _AppAccessScreenState extends State<AppAccessScreen> {
                     onChanged: (v) => setState(() => _query = v),
                     decoration: const InputDecoration(
                       prefixIcon: Icon(LucideIcons.search, size: 18),
-                      hintText: 'Search apps',
+                      hintText: 'Search Apps',
                     ),
                   ),
                 ),
@@ -60,21 +57,12 @@ class _AppAccessScreenState extends State<AppAccessScreen> {
                   child: ListView.separated(
                     padding: const EdgeInsets.fromLTRB(16, 0, 16, 28),
                     itemCount: filtered.length,
-                    separatorBuilder: (_, __) => const Divider(height: 1),
+                    separatorBuilder: (_, _) => const Divider(height: 1),
                     itemBuilder: (context, i) {
                       final app = filtered[i];
                       return CheckboxListTile(
-                        title: Text(
-                          app.label,
-                          style: const TextStyle(fontSize: 14),
-                        ),
-                        subtitle: Text(
-                          app.packageName,
-                          style: const TextStyle(
-                            fontSize: 12,
-                            color: LunaColors.muted,
-                          ),
-                        ),
+                        title: Text(app.label),
+                        subtitle: Text(app.packageName),
                         value: c.allowedApps.contains(app.packageName),
                         onChanged: (_) => c.toggleAllowedApp(app.packageName),
                       );

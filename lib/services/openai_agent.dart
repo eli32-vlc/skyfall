@@ -33,6 +33,7 @@ class OpenAiAgent {
     String previous,
     List<String> entries,
   ) async {
+    bridge.trace('summarize');
     try {
       final response = await _client
           .post(
@@ -222,6 +223,7 @@ class OpenAiAgent {
     JevConfig? Function()? jevConfig,
     required ApiConfig config,
     required bool useBackgroundDisplay,
+    int backgroundDpi = 320,
     required bool fastMode,
     required bool allowAllApps,
     required Set<String> allowedApps,
@@ -246,25 +248,14 @@ class OpenAiAgent {
 
     int targetDisplayId = run.displayId;
     if (useBackgroundDisplay && targetDisplayId <= 0) {
-      final status = await bridge.getStatus();
-      if (status.virtualDisplayId > 0) {
-        targetDisplayId = status.virtualDisplayId;
-      } else {
-        final vd = await bridge.createVirtualDisplay(
-          width: 720,
-          height: 1280,
-          dpi: 320,
-        );
-        if (vd['ok'] == true && (vd['displayId'] as num?) != null) {
-          targetDisplayId = (vd['displayId'] as num).toInt();
-        } else {
-          targetDisplayId = 0;
-        }
-      }
+      // The daemon reuses the display only if size and density still match.
+      final vd = await bridge.createVirtualDisplay(dpi: backgroundDpi);
+      targetDisplayId = vd['ok'] == true ? vd['displayId'] as int? ?? -1 : -1;
       emit(run.copyWith(displayId: targetDisplayId));
     }
 
-    if (scheduled && (!useBackgroundDisplay || targetDisplayId <= 0)) {
+    if ((scheduled && !useBackgroundDisplay) ||
+        (useBackgroundDisplay && targetDisplayId <= 0)) {
       return run.copyWith(
         status: 'error',
         result: 'Background display unavailable.',
@@ -272,6 +263,7 @@ class OpenAiAgent {
     }
 
     final appIndexText = installedApps
+        .where((a) => a.packageName != 'com.luna.luna')
         .where((a) => allowAllApps || allowedApps.contains(a.packageName))
         .take(80)
         .map((a) => '${a.label}=${a.packageName}')
@@ -378,6 +370,18 @@ class OpenAiAgent {
               grid: true,
             );
 
+      if (_stopped || _interruptCurrentRequest) continue;
+      final locked = capture['locked'] == true;
+      if (locked) {
+        bridge.trace('locked');
+        if (!useBackgroundDisplay || targetDisplayId <= 0) {
+          pause();
+          continue;
+        }
+        history.add(
+          'Phone locked. Only open an allowed background app or answer. Do not interact with the lock screen.',
+        );
+      }
       final frame =
           capture['displayId'] != null &&
               capture['displayId'] != captureDisplayId
@@ -387,7 +391,9 @@ class OpenAiAgent {
           ? frame['jpegBase64'] as String? ?? ''
           : '';
       final screen = ScreenTargets(captureDisplayId, frame);
-      if (!scheduled || usingBackgroundApp) await screen.read(bridge);
+      if (!locked && (!scheduled || usingBackgroundApp)) {
+        await screen.read(bridge);
+      }
       final controls = screen.controls;
       final uiSummary = screen.summary;
 
@@ -404,6 +410,7 @@ class OpenAiAgent {
         final target = jevTarget;
         jevTarget = null;
         if (canDelegate) {
+          bridge.trace('jev_request');
           emit(
             run.copyWith(
               jevCalls: run.jevCalls + 1,
@@ -449,6 +456,7 @@ class OpenAiAgent {
             if (_stopped || _interruptCurrentRequest) continue;
             jevUnavailable = true;
           } finally {
+            bridge.trace(plan == null ? 'jev_fallback' : 'jev_selected');
             final updated = run.copyWith(
               jevActive: false,
               jevSelection: switch (plan?['action']) {
@@ -486,6 +494,11 @@ class OpenAiAgent {
       ) {
         if (_stopped || _interruptCurrentRequest) break;
         try {
+          bridge.trace('request', {
+            'attempt': attempt,
+            'step': stepNum,
+            'nodes': controls.length,
+          });
           plan = await _callModel(
             config: config,
             goal: run.goal,
@@ -511,7 +524,17 @@ class OpenAiAgent {
           if (e is TimeoutException) _abortInFlightHttp();
           lastApiError = e;
           if (_stopped || _interruptCurrentRequest) break;
+          bridge.trace(
+            switch (e) {
+              TimeoutException() => 'timeout',
+              FormatException() => 'invalid_response',
+              http.ClientException() => 'connection_failed',
+              _ => 'request_failed',
+            },
+            {'attempt': attempt},
+          );
           if (attempt < maxApiRetries) {
+            bridge.trace('retry', {'attempt': attempt});
             final delayMs = (400 * attempt).clamp(400, 3000);
             emit(
               run.copyWith(
@@ -571,9 +594,22 @@ class OpenAiAgent {
           .toList();
       final next = actionList.length;
       if (next < proposed.length) {
+        if (locked &&
+            !const {
+              'open_app',
+              'done',
+              'confirm',
+              'clarify',
+              'take_notes',
+              'wait',
+            }.contains(proposed[next]['action'])) {
+          pause();
+          continue;
+        }
         final resolved = await screen.resolve(proposed[next], bridge);
         if (_stopped || _interruptCurrentRequest) continue;
         if (resolved == null) {
+          bridge.trace('target_rejected', {'step': stepNum});
           history.add(
             'Input skipped: target moved, unknown ID or coordinates outside the image. Recheck the current screen.',
           );
@@ -608,6 +644,7 @@ class OpenAiAgent {
         final type = (act['action'] as String? ?? '').toLowerCase();
         final reason = act['reason'] as String? ?? '';
         stepNum++;
+        bridge.trace(type, {'step': stepNum, 'displayId': captureDisplayId});
 
         switch (type) {
           case 'navigate':
@@ -682,14 +719,18 @@ class OpenAiAgent {
             break;
 
           case 'open_app':
-            final pkg = act['package'] as String? ?? '';
+            final pkg = (act['package'] as String? ?? '').trim();
             if (pkg.isEmpty) break;
-            if (!allowAllApps && !allowedApps.contains(pkg)) {
+            final self = pkg.toLowerCase() == 'com.luna.luna';
+            if (self || (!allowAllApps && !allowedApps.contains(pkg))) {
+              bridge.trace('app_blocked', {'step': stepNum});
               steps.add(
                 AgentStep(
                   index: stepNum,
                   action: 'blocked',
-                  detail: '$pkg not in allowlist',
+                  detail: self
+                      ? 'Luna cannot launch itself'
+                      : '$pkg not in allowlist',
                   timestamp: DateTime.now(),
                   ok: false,
                 ),
@@ -826,6 +867,7 @@ class OpenAiAgent {
                 text is! String ||
                 text.isEmpty ||
                 (act['id'] != null && act['id'] != screen.focusedId)) {
+              bridge.trace('no_focus', {'step': stepNum});
               history.add(
                 'Typing skipped. Focus the intended editable field first.',
               );
@@ -833,6 +875,7 @@ class OpenAiAgent {
             }
             final write = await bridge.text(captureDisplayId, text, fieldKey);
             if (write['ok'] != true) {
+              bridge.trace('edit_rejected', {'step': stepNum});
               history.add(
                 'Typing not confirmed. Focus or content changed, or the field rejected editing. Check before retrying.',
               );
@@ -1039,6 +1082,9 @@ class OpenAiAgent {
       )
       ..writeln('Workflow (Strict, minimal steps):')
       ..writeln(
+        'Never open Luna itself, tap its launcher icon or change its settings.',
+      )
+      ..writeln(
         '1. Start by calling update_todo to plan concise steps (you may pair update_todo with your first action).',
       )
       ..writeln(
@@ -1216,6 +1262,7 @@ class OpenAiAgent {
       ],
     };
 
+    final clock = Stopwatch()..start();
     var res = await _client.post(
       uri,
       headers: {
@@ -1226,6 +1273,10 @@ class OpenAiAgent {
     );
 
     // Fallback for endpoints/models that reject `tools` or `temperature`
+    bridge.trace('response', {
+      'http': res.statusCode,
+      'ms': clock.elapsedMilliseconds,
+    });
     if (res.statusCode == 400 &&
         (res.body.toLowerCase().contains('tool') ||
             res.body.toLowerCase().contains('temperature'))) {
@@ -1233,6 +1284,7 @@ class OpenAiAgent {
         'model': config.effectiveVisionModel,
         'messages': payload['messages'],
       };
+      clock.reset();
       res = await _client.post(
         uri,
         headers: {
@@ -1241,6 +1293,10 @@ class OpenAiAgent {
         },
         body: jsonEncode(fallbackPayload),
       );
+      bridge.trace('response', {
+        'http': res.statusCode,
+        'ms': clock.elapsedMilliseconds,
+      });
     }
 
     if (res.statusCode < 200 || res.statusCode >= 300) {

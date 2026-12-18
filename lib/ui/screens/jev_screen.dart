@@ -90,7 +90,7 @@ class _JevScreenState extends State<JevScreen> {
                 children: [
                   LunaToggleTile(
                     icon: LucideIcons.zap,
-                    title: 'Use in Fast mode',
+                    title: 'Use in Fast Mode',
                     subtitle: 'Only when your main model delegates a step. Jev sees the target and visible controls.',
                     value: enabled,
                     onChanged: (value) => setState(() => enabled = value),
@@ -98,8 +98,9 @@ class _JevScreenState extends State<JevScreen> {
                   const Divider(indent: 56),
                   LunaToggleTile(
                     icon: LucideIcons.scan,
-                    title: 'Share screenshots',
-                    subtitle: 'Let Jev locate controls missing from Android’s list',
+                    title: 'Share Screenshots',
+                    subtitle:
+                        'Let Jev locate controls missing from Android’s list',
                     value: images,
                     onChanged: (value) => setState(() => images = value),
                   ),
@@ -109,16 +110,21 @@ class _JevScreenState extends State<JevScreen> {
             if (!widget.controller.fastMode && enabled)
               const Padding(
                 padding: EdgeInsets.all(12),
-                child: Text('Turn on Fast mode in Setup to use Jev.'),
+                child: Text('Turn on Fast Mode in Models to use Jev.'),
               ),
             const SizedBox(height: 16),
-            const LunaSectionLabel('API format'),
+            const LunaSectionLabel('API Format'),
             LunaSectionCard(
               padding: const EdgeInsets.all(16),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   SegmentedButton<bool>(
+                    direction:
+                        MediaQuery.textScalerOf(context).scale(16) * 17 >
+                            MediaQuery.sizeOf(context).width - 64
+                        ? Axis.vertical
+                        : Axis.horizontal,
                     showSelectedIcon: false,
                     segments: const [
                       ButtonSegment(value: false, label: Text('TypeSafe')),
@@ -145,7 +151,7 @@ class _JevScreenState extends State<JevScreen> {
                       feedback = null;
                     }),
                     decoration: const InputDecoration(
-                      labelText: 'Full endpoint URL',
+                      labelText: 'Full Endpoint URL',
                     ),
                   ),
                   const SizedBox(height: 12),
@@ -162,7 +168,7 @@ class _JevScreenState extends State<JevScreen> {
                     autocorrect: false,
                     enableSuggestions: false,
                     onChanged: (_) => setState(() => feedback = null),
-                    decoration: const InputDecoration(labelText: 'Jev API key'),
+                    decoration: const InputDecoration(labelText: 'Jev API Key'),
                   ),
                   const SizedBox(height: 16),
                   Row(
@@ -194,7 +200,7 @@ class _JevScreenState extends State<JevScreen> {
             if (saved.apiKey.isNotEmpty)
               TextButton(
                 onPressed: () => submit(clear: true),
-                child: const Text('Remove Jev settings'),
+                child: const Text('Remove Jev Settings'),
               ),
           ],
         ),

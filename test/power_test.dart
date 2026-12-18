@@ -5,6 +5,48 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  for (final accept in [true, false]) {
+    test(
+      'Hold Power retries only after accepting Android picker: $accept',
+      () async {
+        const channel = MethodChannel('com.luna.luna/bridge');
+        final messenger =
+            TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+        var writes = 0;
+        var picker = false;
+        messenger.setMockMethodCallHandler(channel, (call) async {
+          switch (call.method) {
+            case 'requestAssistantRole':
+              expect(writes, 1);
+              picker = true;
+              return accept;
+            case 'setPowerButtonTrigger':
+              expect(call.arguments['restoreWithRoot'], isFalse);
+              writes++;
+              return {
+                'ok': picker && accept,
+                'isDefaultAssistant': picker && accept,
+              };
+            case 'getStatus':
+              return {
+                'connected': true,
+                'isDefaultAssistant': picker && accept,
+                'powerButtonTrigger': writes == 2,
+              };
+            default:
+              fail('Unexpected fallback: ${call.method}');
+          }
+        });
+        addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+        final controller = LunaController();
+        addTearDown(controller.dispose);
+        await controller.setPowerButtonTrigger(true);
+        expect(picker, isTrue);
+        expect(writes, accept ? 2 : 1);
+        expect(controller.status.powerButtonTrigger, accept);
+      },
+    );
+  }
   test(
     'Hold Power uses Shizuku and checks Android state after a write',
     () async {

@@ -7,6 +7,7 @@ class ScreenTargets {
   final bool _hasImage;
   final int width, height, sourceWidth, sourceHeight;
   final List<Map<String, dynamic>> controls = [];
+  final _blocked = <Map>[];
   final List<String> _lines = [];
   final _focusedFields = <int, String>{};
   String? layout;
@@ -74,6 +75,11 @@ class ScreenTargets {
             ? node['desc']?.toString().trim() ?? ''
             : text;
         if (label.isEmpty) continue;
+        if (const {'luna', 'ask luna'}.contains(label.toLowerCase()) &&
+            node['clickable'] == true) {
+          _blocked.add(node);
+          continue;
+        }
         final editable = node['editable'] == true;
         var prefix = '';
         if (node['clickable'] == true || editable) {
@@ -155,20 +161,26 @@ class ScreenTargets {
       result['x$suffix'] = x * sourceWidth / width;
       result['y$suffix'] = y * sourceHeight / height;
     }
+    final start = type == 'swipe' ? '1' : '';
+    if (_blocked.any(
+      (node) => _contains(node, result['x$start'], result['y$start']),
+    )) {
+      return null;
+    }
     if (type != 'swipe') {
       final x = result['x'] as double, y = result['y'] as double;
       // Never snap to a nearby row. Recheck the control under the requested point.
       final hit = controls.reversed
-          .where(
-            (node) =>
-                x >= (node['left'] ?? node['cx']) &&
-                x < (node['right'] ?? node['cx'] + 1) &&
-                y >= (node['top'] ?? node['cy']) &&
-                y < (node['bottom'] ?? node['cy'] + 1),
-          )
+          .where((node) => _contains(node, x, y))
           .firstOrNull;
       if (hit != null && !await _stillVisible(hit, bridge)) return null;
     }
     return result;
   }
+
+  static bool _contains(Map node, double x, double y) =>
+      x >= (node['left'] ?? node['cx']) &&
+      x < (node['right'] ?? node['cx'] + 1) &&
+      y >= (node['top'] ?? node['cy']) &&
+      y < (node['bottom'] ?? node['cy'] + 1);
 }

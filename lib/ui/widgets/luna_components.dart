@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+
 import '../luna_theme.dart';
 
 class LunaResponsiveBody extends StatelessWidget {
@@ -23,9 +24,7 @@ class LunaResponsiveBody extends StatelessWidget {
             constraints: BoxConstraints(maxWidth: wide ? 600 : double.infinity),
             child: ListView(
               padding: padding,
-              physics: const BouncingScrollPhysics(
-                parent: AlwaysScrollableScrollPhysics(),
-              ),
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
               children: children,
             ),
           ),
@@ -39,11 +38,7 @@ class LunaSectionCard extends StatelessWidget {
   final Widget child;
   final EdgeInsetsGeometry? padding;
 
-  const LunaSectionCard({
-    super.key,
-    required this.child,
-    this.padding,
-  });
+  const LunaSectionCard({super.key, required this.child, this.padding});
 
   @override
   Widget build(BuildContext context) {
@@ -61,14 +56,10 @@ class LunaSectionLabel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.only(left: 6, bottom: 8, top: 4),
-      child: Text(
-        text,
-        style: Theme.of(context).textTheme.labelMedium?.copyWith(
-              color: LunaColors.muted,
-              fontWeight: FontWeight.w600,
-              letterSpacing: 0.2,
-            ),
+      padding: const EdgeInsetsDirectional.only(start: 4, bottom: 10, top: 4),
+      child: Semantics(
+        header: true,
+        child: Text(text, style: Theme.of(context).textTheme.titleLarge),
       ),
     );
   }
@@ -78,11 +69,7 @@ class LunaStatusPill extends StatelessWidget {
   final String label;
   final bool active;
 
-  const LunaStatusPill({
-    super.key,
-    required this.label,
-    required this.active,
-  });
+  const LunaStatusPill({super.key, required this.label, required this.active});
 
   @override
   Widget build(BuildContext context) {
@@ -92,28 +79,26 @@ class LunaStatusPill extends StatelessWidget {
       curve: Curves.easeOutCubic,
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
       decoration: BoxDecoration(
-        color: active ? scheme.primaryContainer : scheme.surfaceContainerHigh,
+        color: active ? const Color(0xFFE0F6EB) : scheme.surfaceContainerHigh,
         borderRadius: BorderRadius.circular(99),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          AnimatedContainer(
-            duration: const Duration(milliseconds: 220),
-            width: 6,
-            height: 6,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: active ? scheme.primary : LunaColors.subtle,
-            ),
+          Icon(
+            active ? LucideIcons.circleCheck : LucideIcons.circleMinus,
+            size: 18,
+            color: active ? LunaColors.green : LunaColors.muted,
           ),
           const SizedBox(width: 6),
-          Text(
-            label,
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-              color: active ? scheme.onPrimaryContainer : LunaColors.muted,
+          Flexible(
+            child: Text(
+              label,
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w600,
+                color: active ? const Color(0xFF11613E) : LunaColors.muted,
+              ),
             ),
           ),
         ],
@@ -126,6 +111,7 @@ class LunaSettingTile extends StatelessWidget {
   final IconData icon;
   final String title;
   final String? subtitle;
+  final String? value;
   final Widget? trailing;
   final VoidCallback? onTap;
 
@@ -134,38 +120,58 @@ class LunaSettingTile extends StatelessWidget {
     required this.icon,
     required this.title,
     this.subtitle,
+    this.value,
     this.trailing,
     this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
-    return Semantics(
-      button: onTap != null,
-      label: title,
-      child: ListTile(
-        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
-        leading: Icon(icon, size: 20, color: LunaColors.text),
-        title: Text(
-          title,
-          style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w500),
-        ),
-        subtitle: subtitle != null
-            ? Text(
-                subtitle!,
-                style: const TextStyle(fontSize: 13, color: LunaColors.muted),
-              )
-            : null,
-        trailing: trailing ??
-            (onTap != null
-                ? const Icon(
-                    LucideIcons.chevronRight,
-                    size: 18,
-                    color: LunaColors.subtle,
-                  )
-                : null),
-        onTap: onTap,
-      ),
+    final theme = Theme.of(context).textTheme;
+    return LayoutBuilder(
+      builder: (context, box) {
+        final stack =
+            trailing != null &&
+            box.maxWidth < MediaQuery.textScalerOf(context).scale(16) * 19;
+        return ListTile(
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 16,
+            vertical: 4,
+          ),
+          leading: Icon(icon, size: 23, color: LunaColors.text),
+          title: Wrap(
+            spacing: 12,
+            runSpacing: 4,
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Text(title, style: theme.titleMedium),
+              if (value != null) Text(value!, style: theme.bodyMedium),
+            ],
+          ),
+          subtitle: subtitle == null && !stack
+              ? null
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (subtitle != null)
+                      Text(subtitle!, style: theme.bodyMedium),
+                    if (stack)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 8),
+                        child: trailing!,
+                      ),
+                  ],
+                ),
+          trailing: stack
+              ? null
+              : trailing ??
+                    (onTap != null
+                        ? const Icon(LucideIcons.chevronRight, size: 20)
+                        : null),
+          onTap: onTap,
+        );
+      },
     );
   }
 }
@@ -175,7 +181,7 @@ class LunaToggleTile extends StatelessWidget {
   final String title;
   final String? subtitle;
   final bool value;
-  final ValueChanged<bool> onChanged;
+  final ValueChanged<bool>? onChanged;
 
   const LunaToggleTile({
     super.key,
@@ -189,18 +195,12 @@ class LunaToggleTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SwitchListTile(
-      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
-      secondary: Icon(icon, size: 20, color: LunaColors.text),
-      title: Text(
-        title,
-        style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w500),
-      ),
-      subtitle: subtitle != null
-          ? Text(
-              subtitle!,
-              style: const TextStyle(fontSize: 13, color: LunaColors.muted),
-            )
-          : null,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+      secondary: Icon(icon, size: 23, color: LunaColors.text),
+      title: Text(title, style: Theme.of(context).textTheme.titleMedium),
+      subtitle: subtitle == null
+          ? null
+          : Text(subtitle!, style: Theme.of(context).textTheme.bodyMedium),
       value: value,
       onChanged: onChanged,
     );

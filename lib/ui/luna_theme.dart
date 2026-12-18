@@ -15,27 +15,77 @@ class LunaColors {
 }
 
 ThemeData buildLunaTheme() {
-  final scheme = ColorScheme.fromSeed(
-    seedColor: LunaColors.seed,
-    brightness: Brightness.light,
-    surface: LunaColors.bg,
-  ).copyWith(
-    primary: LunaColors.seed,
-    onPrimary: Colors.white,
-    primaryContainer: const Color(0xFFE5EEFF),
-    onPrimaryContainer: const Color(0xFF173F8C),
-    secondaryContainer: const Color(0xFFE6EEFF),
-    onSecondaryContainer: const Color(0xFF173F8C),
-    surface: LunaColors.bg,
-    surfaceContainerLowest: Colors.white,
-    surfaceContainerLow: Colors.white,
-    surfaceContainer: const Color(0xFFEDF2F0),
-    surfaceContainerHigh: const Color(0xFFE5ECE9),
-    outlineVariant: LunaColors.border,
-  );
+  final scheme =
+      ColorScheme.fromSeed(
+        seedColor: LunaColors.seed,
+        brightness: Brightness.light,
+        surface: LunaColors.bg,
+      ).copyWith(
+        primary: LunaColors.seed,
+        onPrimary: Colors.white,
+        primaryContainer: const Color(0xFFE5EEFF),
+        onPrimaryContainer: const Color(0xFF173F8C),
+        secondaryContainer: const Color(0xFFE6EEFF),
+        onSecondaryContainer: const Color(0xFF173F8C),
+        surface: LunaColors.bg,
+        surfaceContainerLowest: Colors.white,
+        surfaceContainerLow: Colors.white,
+        surfaceContainer: LunaColors.surfaceAlt,
+        surfaceContainerHigh: const Color(0xFFEBEEF4),
+        outlineVariant: LunaColors.border,
+      );
 
+  const buttonText = TextStyle(
+    fontFamily: 'DM Sans',
+    fontSize: 16,
+    fontWeight: FontWeight.w600,
+  );
+  const heading = TextStyle(
+    fontSize: 21,
+    height: 1.25,
+    fontWeight: FontWeight.w700,
+    color: LunaColors.text,
+  );
+  const label = TextStyle(
+    fontSize: 17,
+    height: 1.35,
+    fontWeight: FontWeight.w600,
+    color: LunaColors.text,
+  );
+  const detail = TextStyle(fontSize: 16, height: 1.45, color: LunaColors.muted);
   return ThemeData(
     useMaterial3: true,
+    fontFamily: 'DM Sans',
+    textTheme: const TextTheme(
+      titleLarge: heading,
+      titleMedium: label,
+      bodyLarge: TextStyle(fontSize: 17, height: 1.45, color: LunaColors.text),
+      bodyMedium: detail,
+      bodySmall: detail,
+      labelLarge: buttonText,
+      labelMedium: buttonText,
+    ),
+    listTileTheme: const ListTileThemeData(
+      titleTextStyle: TextStyle(
+        fontFamily: 'DM Sans',
+        fontSize: 17,
+        fontWeight: FontWeight.w600,
+        color: LunaColors.text,
+      ),
+      subtitleTextStyle: TextStyle(
+        fontFamily: 'DM Sans',
+        fontSize: 16,
+        color: LunaColors.muted,
+        height: 1.45,
+      ),
+    ),
+    textButtonTheme: TextButtonThemeData(
+      style: TextButton.styleFrom(textStyle: buttonText),
+    ),
+    chipTheme: const ChipThemeData(labelStyle: buttonText),
+    segmentedButtonTheme: const SegmentedButtonThemeData(
+      style: ButtonStyle(textStyle: WidgetStatePropertyAll(buttonText)),
+    ),
     brightness: Brightness.light,
     colorScheme: scheme,
     scaffoldBackgroundColor: LunaColors.bg,
@@ -46,8 +96,9 @@ ThemeData buildLunaTheme() {
       scrolledUnderElevation: 0,
       titleTextStyle: TextStyle(
         color: LunaColors.text,
-        fontSize: 22,
-        fontWeight: FontWeight.w600,
+        fontFamily: 'DM Sans',
+        fontSize: 26,
+        fontWeight: FontWeight.w700,
         letterSpacing: -0.3,
       ),
     ),
@@ -63,28 +114,31 @@ ThemeData buildLunaTheme() {
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
-        shape: const StadiumBorder(),
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-        textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+        minimumSize: const Size(48, 48),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        textStyle: buttonText,
       ),
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
-        shape: const StadiumBorder(),
+        minimumSize: const Size(48, 48),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         side: const BorderSide(color: LunaColors.border),
         padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
-        textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+        textStyle: buttonText,
       ),
     ),
     navigationBarTheme: NavigationBarThemeData(
       backgroundColor: Colors.white,
       surfaceTintColor: Colors.transparent,
       indicatorColor: scheme.primaryContainer,
-      height: 70,
+      height: 80,
       labelTextStyle: WidgetStateProperty.resolveWith((states) {
         final selected = states.contains(WidgetState.selected);
         return TextStyle(
-          fontSize: 12,
+          fontFamily: 'DM Sans',
+          fontSize: 16,
           fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
           color: selected ? LunaColors.text : LunaColors.muted,
         );
@@ -92,7 +146,17 @@ ThemeData buildLunaTheme() {
     ),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
-      fillColor: const Color(0xFFF6F9F8),
+      fillColor: LunaColors.bg,
+      labelStyle: const TextStyle(
+        fontFamily: 'DM Sans',
+        fontSize: 17,
+        color: LunaColors.muted,
+      ),
+      floatingLabelStyle: const TextStyle(
+        fontFamily: 'DM Sans',
+        fontSize: 20,
+        color: LunaColors.accent,
+      ),
       contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(14),

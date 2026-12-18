@@ -65,7 +65,7 @@ class AutomationsScreen extends StatelessWidget {
             FilledButton.icon(
               onPressed: () => _edit(context),
               icon: const Icon(LucideIcons.plus, size: 18),
-              label: const Text('New automation'),
+              label: const Text('New Automation'),
             ),
             const SizedBox(height: 16),
             for (final task in controller.automations) ...[
@@ -73,7 +73,7 @@ class AutomationsScreen extends StatelessWidget {
               const SizedBox(height: 12),
             ],
             Text(
-              'Keep Luna connected with Background display on. Android may delay runs to save battery.',
+              'Use Background or Compact and keep Luna connected. Android may delay runs to save battery.',
               style: Theme.of(context).textTheme.bodySmall,
             ),
           ],
@@ -133,7 +133,7 @@ class AutomationsScreen extends StatelessWidget {
                   running ? LucideIcons.arrowUpRight : LucideIcons.play,
                   size: 16,
                 ),
-                label: Text(running ? 'View task' : 'Run now'),
+                label: Text(running ? 'View Task' : 'Run Now'),
               ),
               IconButton(
                 tooltip: 'Edit',
@@ -189,7 +189,7 @@ class _EditorState extends State<_Editor> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: Text(widget.task == null ? 'New automation' : 'Edit automation'),
+        title: Text(widget.task == null ? 'New Automation' : 'Edit Automation'),
         actions: [
           if (widget.task != null)
             IconButton(
@@ -217,7 +217,7 @@ class _EditorState extends State<_Editor> {
             child: LunaSettingTile(
               icon: LucideIcons.clock,
               title: time.format(context),
-              subtitle: 'Local time',
+              subtitle: 'Local Time',
               onTap: () async {
                 final selected = await showTimePicker(
                   context: context,

@@ -21,6 +21,8 @@ class LunaController extends ChangeNotifier {
   JevConfig jev = const JevConfig();
   String preferredMode = 'shizuku';
   bool useBackground = true;
+  bool compactDisplay = false;
+  int get backgroundDpi => compactDisplay ? 280 : 320;
   bool fastMode = true;
   bool allowAllApps = true;
   Set<String> allowedApps = {};
@@ -55,6 +57,11 @@ class LunaController extends ChangeNotifier {
   }
 
   Future<void> init() async {
+    try {
+      await bridge.debugLog();
+    } on PlatformException {
+      notice = 'Debug log unavailable.';
+    }
     onboardingDone = await storage.loadOnboardingDone();
     fastMode = await storage.loadFastMode();
     voiceInstalled = await bridge.voiceInstalled();
@@ -68,6 +75,7 @@ class LunaController extends ChangeNotifier {
     }
     preferredMode = await storage.loadPreferredMode();
     useBackground = await storage.loadUseBackground();
+    compactDisplay = await storage.loadCompact();
     allowAllApps = await storage.loadAllowAllApps();
     allowedApps = await storage.loadAllowedApps();
     memories = await storage.loadMemories();
@@ -86,6 +94,12 @@ class LunaController extends ChangeNotifier {
     await bridge.requestMicPermission();
     await Future<void>.delayed(const Duration(milliseconds: 500));
     await refreshStatus();
+  }
+
+  Future<Map> debugLog({bool? enabled, bool clear = false}) async {
+    final state = await bridge.debugLog(enabled: enabled, clear: clear);
+    if (enabled != null) notifyListeners();
+    return state;
   }
 
   Future<void> requestNotificationPermission() async {
@@ -221,6 +235,14 @@ class LunaController extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> selectBackend(String mode) async {
+    if (busy || status.connected || preferredMode == mode) return;
+    preferredMode = mode;
+    notice = null;
+    notifyListeners();
+    await storage.savePreferredMode(mode);
+  }
+
   Future<void> activateRoot() async {
     busy = true;
     notice = null;
@@ -299,7 +321,9 @@ class LunaController extends ChangeNotifier {
 
   Future<void> setDefaultAssistant() async {
     final res = await bridge.setDefaultAssistant();
-    if (res['ok'] == true || res['isDefaultAssistant'] == true) {
+    if (res['ok'] == true ||
+        res['isDefaultAssistant'] == true ||
+        await bridge.requestAssistantRole()) {
       notice = 'Luna set as default assistant';
     } else {
       notice = res['error']?.toString() ?? 'Failed to set default assistant';
@@ -321,13 +345,22 @@ class LunaController extends ChangeNotifier {
           return;
         }
       }
-      final res = await bridge.setPowerButtonTrigger(
+      var res = await bridge.setPowerButtonTrigger(
         enabled,
-        restoreWithRoot: !enabled && !status.connected && preferredMode == 'root',
+        restoreWithRoot:
+            !enabled && !status.connected && preferredMode == 'root',
       );
       await refreshStatus();
+      if (enabled &&
+          res['isDefaultAssistant'] == false &&
+          !status.isDefaultAssistant &&
+          await bridge.requestAssistantRole()) {
+        res = await bridge.setPowerButtonTrigger(true);
+        await refreshStatus();
+      }
       if (res['ok'] != true || status.powerButtonTrigger != enabled) {
-        powerNotice = res['error']?.toString() ?? 'Check Android’s assistant settings.';
+        powerNotice =
+            res['error']?.toString() ?? 'Check Android’s assistant settings.';
       }
     } on PlatformException {
       powerNotice = 'Could not change Hold Power. Check your connection.';
@@ -350,7 +383,7 @@ class LunaController extends ChangeNotifier {
     final res = await bridge.createVirtualDisplay(
       width: 720,
       height: 1280,
-      dpi: 320,
+      dpi: backgroundDpi,
     );
     if (res['ok'] != true) {
       notice = res['error']?.toString() ?? 'Virtual display failed';
@@ -411,9 +444,10 @@ class LunaController extends ChangeNotifier {
     await openFloatingCard();
   }
 
-  Future<void> setUseBackground(bool value) async {
+  Future<void> setUseBackground(bool value, {bool compact = false}) async {
     useBackground = value;
-    await storage.saveUseBackground(value);
+    compactDisplay = compact;
+    await storage.saveUseBackground(value, compact: compact);
     notifyListeners();
   }
 
@@ -467,7 +501,6 @@ class LunaController extends ChangeNotifier {
     apiConfig = cfg;
     await storage.saveApiConfig(cfg);
     await _backupPersistentState();
-    notice = 'Saved';
     notifyListeners();
   }
 
@@ -560,7 +593,7 @@ class LunaController extends ChangeNotifier {
       return null;
     }
     if (!apiConfig.isConfigured) {
-      notice = 'Open Luna → Model to add your API key.';
+      notice = 'Open Models → Main Model to add your API key.';
       notifyListeners();
       await _syncOverlay(overrideStep: notice);
       return null;
@@ -570,12 +603,13 @@ class LunaController extends ChangeNotifier {
       id: DateTime.now().millisecondsSinceEpoch.toString(),
       goal: cleanGoal,
       status: 'running',
-      displayId: forceForeground || !useBackground
-          ? 0
-          : status.virtualDisplayId,
+      displayId: forceForeground || !useBackground ? 0 : -1,
       startedAt: DateTime.now(),
     );
     activeRun = initial;
+    bridge.trace(scheduled ? 'scheduled' : 'start', {
+      'displayId': initial.displayId,
+    });
     notifyListeners();
     final session = agent;
     _syncOverlay();
@@ -587,6 +621,7 @@ class LunaController extends ChangeNotifier {
           jevConfig: () => fastMode && jev.enabled ? jev : null,
           config: apiConfig,
           useBackgroundDisplay: !forceForeground && useBackground,
+          backgroundDpi: backgroundDpi,
           fastMode: fastMode,
           allowAllApps: allowAllApps,
           allowedApps: allowedApps,
@@ -602,6 +637,9 @@ class LunaController extends ChangeNotifier {
                 'stopped',
               }.contains(updated.status)) {
                 return;
+              }
+              if (activeRun?.status != updated.status) {
+                bridge.trace(updated.status);
               }
               activeRun = updated;
               notifyListeners();
@@ -627,6 +665,7 @@ class LunaController extends ChangeNotifier {
     }
     history.insert(0, finalRun);
     final finishStatus = finalRun.status;
+    bridge.trace(finishStatus, {'step': finalRun.steps.length});
     final shortBadge = switch (finishStatus) {
       'done' => 'Done',
       'report' => 'Progress report',
@@ -712,6 +751,7 @@ class LunaController extends ChangeNotifier {
 
   void _handleNativeEvent(Map<dynamic, dynamic> event) {
     final type = event['type'] as String? ?? '';
+    bridge.trace(type);
     switch (type) {
       case 'automation':
         unawaited(_onAutomation(event['id'] as String, event['last'] as int));
@@ -932,7 +972,8 @@ class LunaController extends ChangeNotifier {
         ? _formatStepForUser(run.steps.last)
         : (run != null ? 'Looking at screen' : '');
     await bridge.updateOverlay(
-      modelUsage: usage != null && (usage.jevCalls > 0 || (fastMode && jev.enabled))
+      modelUsage:
+          usage != null && (usage.jevCalls > 0 || (fastMode && jev.enabled))
           ? usage.jevLabel
           : '',
       status: overrideStatus ?? run?.status ?? 'idle',

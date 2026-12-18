@@ -497,12 +497,15 @@ class LunaDaemonCore(
     }
 
     private fun launchApp(packageName: String, displayId: Int): JSONObject {
+        if (packageName.equals("com.luna.luna", ignoreCase = true)) {
+            return JSONObject().put("ok", false).put("error", "Luna cannot launch itself")
+        }
         if (!packageName.matches(Regex("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)*"))) {
             return JSONObject().put("ok", false).put("error", "Invalid package name")
         }
         var targetId = displayId
         if (targetId > 0 && (virtualDisplay == null || targetId != virtualDisplayId)) {
-            val created = createVirtualDisplay(720, 1280, 320)
+            val created = createVirtualDisplay(virtualWidth, virtualHeight, virtualDpi)
             if (created.optBoolean("ok", false)) {
                 targetId = created.optInt("displayId", targetId)
             }

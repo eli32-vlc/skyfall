@@ -1,20 +1,85 @@
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+
 import '../../models/luna_models.dart';
 import '../../state/luna_controller.dart';
 import '../luna_theme.dart';
 import '../screens/jev_screen.dart';
 import '../widgets/luna_components.dart';
 
-class ModelTab extends StatefulWidget {
+class ModelTab extends StatelessWidget {
   final LunaController controller;
   const ModelTab({super.key, required this.controller});
 
   @override
-  State<ModelTab> createState() => _ModelTabState();
+  Widget build(BuildContext context) {
+    final c = controller;
+    return LunaResponsiveBody(
+      children: [
+        const LunaSectionLabel('Chat & Planning'),
+        LunaSectionCard(
+          child: LunaSettingTile(
+            icon: LucideIcons.cpu,
+            title: 'Main Model',
+            subtitle: c.apiConfig.isConfigured
+                ? c.apiConfig.model
+                : 'Set Up API',
+            onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute<void>(
+                builder: (_) => _MainModelScreen(controller: c),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 20),
+        const LunaSectionLabel('Navigation'),
+        LunaSectionCard(
+          child: Column(
+            children: [
+              LunaToggleTile(
+                icon: LucideIcons.zap,
+                title: 'Fast Mode',
+                value: c.fastMode,
+                onChanged: c.setFastMode,
+              ),
+              const Divider(indent: 56),
+              LunaSettingTile(
+                icon: LucideIcons.route,
+                title: 'Jev',
+                subtitle: !c.jev.enabled
+                    ? 'Off'
+                    : !c.fastMode
+                    ? 'Fast Mode Off'
+                    : c.activeRun?.jevLabel ?? 'Ready · ${c.jev.model}',
+                onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute<void>(
+                    builder: (_) => JevScreen(controller: c),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 16),
+        const Text(
+          'Fast Mode uses smaller screenshots. Your main model can ask Jev to choose a tap or scroll, then checks the result.',
+        ),
+      ],
+    );
+  }
 }
 
-class _ModelTabState extends State<ModelTab> {
+class _MainModelScreen extends StatefulWidget {
+  final LunaController controller;
+  const _MainModelScreen({required this.controller});
+
+  @override
+  State<_MainModelScreen> createState() => _MainModelScreenState();
+}
+
+class _MainModelScreenState extends State<_MainModelScreen> {
   late final TextEditingController _baseUrl;
   late final TextEditingController _apiKey;
   late final TextEditingController _model;
@@ -32,23 +97,10 @@ class _ModelTabState extends State<ModelTab> {
     _apiKey = TextEditingController(text: cfg.apiKey);
     _model = TextEditingController(text: cfg.model);
     _prompt = TextEditingController(text: cfg.systemPrompt);
-    widget.controller.addListener(_syncRestoredConfig);
-  }
-
-  void _syncRestoredConfig() {
-    final cfg = widget.controller.apiConfig;
-    if (_apiKey.text.trim().isEmpty && cfg.apiKey.trim().isNotEmpty) {
-      _baseUrl.text = cfg.baseUrl;
-      _apiKey.text = cfg.apiKey;
-      _model.text = cfg.model;
-      _prompt.text = cfg.systemPrompt;
-      if (mounted) setState(() {});
-    }
   }
 
   @override
   void dispose() {
-    widget.controller.removeListener(_syncRestoredConfig);
     _baseUrl.dispose();
     _apiKey.dispose();
     _model.dispose();
@@ -57,24 +109,20 @@ class _ModelTabState extends State<ModelTab> {
   }
 
   ApiConfig _currentConfig() => ApiConfig(
-        baseUrl: _baseUrl.text.trim(),
-        apiKey: _apiKey.text.trim(),
-        model: _model.text.trim(),
-        systemPrompt: _prompt.text.trim(),
-      );
+    baseUrl: _baseUrl.text.trim(),
+    apiKey: _apiKey.text.trim(),
+    model: _model.text.trim(),
+    systemPrompt: _prompt.text.trim(),
+  );
 
   Future<void> _save() async {
     await widget.controller.saveApiConfig(_currentConfig());
     if (!mounted) return;
-    setState(() {
-      _statusOk = true;
-      _statusMsg = 'Saved';
-    });
+    Navigator.pop(context);
   }
 
   Future<void> _test() async {
     final cfg = _currentConfig();
-    await widget.controller.saveApiConfig(cfg);
     setState(() {
       _testing = true;
       _statusMsg = null;
@@ -83,116 +131,109 @@ class _ModelTabState extends State<ModelTab> {
     if (!mounted) return;
     setState(() {
       _testing = false;
-      _statusOk = !res.toLowerCase().contains('failed') &&
-          !res.toLowerCase().contains('error');
+      _statusOk = res.startsWith('OK (');
       _statusMsg = res;
     });
   }
 
   @override
   Widget build(BuildContext context) {
-    return LunaResponsiveBody(
-      children: [
-        LunaSectionCard(
-          child: LunaSettingTile(
-            icon: LucideIcons.zap,
-            title: 'Jev',
-            subtitle: !widget.controller.jev.enabled
-                ? 'Optional decision model'
-                : !widget.controller.fastMode ? 'Fast mode is off'
-                : widget.controller.activeRun?.jevLabel ?? 'Ready · ${widget.controller.jev.model}',
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute(builder: (_) => JevScreen(controller: widget.controller)),
-            ),
-          ),
-        ),
-        const SizedBox(height: 14),
-        const LunaSectionLabel('Main LLM'),
-        LunaSectionCard(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              TextField(
-                controller: _baseUrl,
-                keyboardType: TextInputType.url,
-                decoration: const InputDecoration(
-                  labelText: 'Base URL',
-                  hintText: 'https://api.openai.com/v1',
+    return Scaffold(
+      appBar: AppBar(title: const Text('Main Model')),
+      body: LunaResponsiveBody(
+        children: [
+          const LunaSectionLabel('OpenAI-Compatible API'),
+          LunaSectionCard(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                TextField(
+                  controller: _baseUrl,
+                  keyboardType: TextInputType.url,
+                  decoration: const InputDecoration(
+                    labelText: 'Base URL',
+                    hintText: 'https://api.openai.com/v1',
+                  ),
                 ),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: _apiKey,
-                obscureText: _obscureKey,
-                decoration: InputDecoration(
-                  labelText: 'API key',
-                  hintText: 'sk-...',
-                  suffixIcon: IconButton(
-                    tooltip: _obscureKey ? 'Show key' : 'Hide key',
-                    onPressed: () => setState(() => _obscureKey = !_obscureKey),
-                    icon: Icon(
-                      _obscureKey ? LucideIcons.eye : LucideIcons.eyeOff,
-                      size: 18,
+                const SizedBox(height: 12),
+                TextField(
+                  controller: _apiKey,
+                  enableSuggestions: false,
+                  autocorrect: false,
+                  obscureText: _obscureKey,
+                  decoration: InputDecoration(
+                    labelText: 'API Key',
+                    hintText: 'sk-...',
+                    suffixIcon: IconButton(
+                      tooltip: _obscureKey ? 'Show Key' : 'Hide Key',
+                      onPressed: () =>
+                          setState(() => _obscureKey = !_obscureKey),
+                      icon: Icon(
+                        _obscureKey ? LucideIcons.eye : LucideIcons.eyeOff,
+                        size: 18,
+                      ),
                     ),
                   ),
                 ),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: _model,
-                decoration: const InputDecoration(
-                  labelText: 'Model',
-                  hintText: 'gpt-4o',
-                ),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: _prompt,
-                maxLines: 3,
-                decoration: const InputDecoration(
-                  labelText: 'System prompt',
-                  hintText: 'Optional instructions',
-                ),
-              ),
-              const SizedBox(height: 16),
-              Row(
-                children: [
-                  Expanded(
-                    child: FilledButton.tonal(
-                      onPressed: _testing ? null : _test,
-                      child: Text(_testing ? 'Testing...' : 'Test'),
-                    ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: _model,
+                  decoration: const InputDecoration(
+                    labelText: 'Model ID',
+                    hintText: 'gpt-4o',
                   ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: FilledButton(
-                      onPressed: _save,
-                      child: const Text('Save'),
-                    ),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: _prompt,
+                  maxLines: 3,
+                  decoration: const InputDecoration(
+                    labelText: 'System Prompt',
+                    hintText: 'Optional instructions',
                   ),
-                ],
-              ),
-              AnimatedSwitcher(
-                duration: const Duration(milliseconds: 180),
-                child: _statusMsg == null
-                    ? const SizedBox.shrink()
-                    : Padding(
-                        key: ValueKey(_statusMsg),
-                        padding: const EdgeInsets.only(top: 12),
-                        child: Text(
-                          _statusMsg!,
-                          style: TextStyle(
-                            fontSize: 13,
-                            color: _statusOk ? LunaColors.green : LunaColors.red,
+                ),
+                const SizedBox(height: 16),
+                Row(
+                  children: [
+                    Expanded(
+                      child: FilledButton.tonal(
+                        onPressed: _testing ? null : _test,
+                        child: Text(_testing ? 'Testing…' : 'Test'),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: FilledButton(
+                        onPressed: _testing ? null : _save,
+                        child: const Text('Save'),
+                      ),
+                    ),
+                  ],
+                ),
+                AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 180),
+                  child: _statusMsg == null
+                      ? const SizedBox.shrink()
+                      : Padding(
+                          key: ValueKey(_statusMsg),
+                          padding: const EdgeInsets.only(top: 12),
+                          child: Text(
+                            _statusMsg!,
+                            style: TextStyle(
+                              fontSize: 16,
+                              color: _statusOk
+                                  ? LunaColors.green
+                                  : LunaColors.red,
+                            ),
                           ),
                         ),
-                      ),
-              ),
-            ],
+                ),
+              ],
+            ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }

@@ -14,6 +14,19 @@ class _Screen extends LunaBridge {
   String? launched;
   var swipes = 0;
   bool scrolling = false;
+  bool locked = false;
+  int? requestedDpi;
+
+  @override
+  Future<Map> createVirtualDisplay({
+    int width = 720,
+    int height = 1280,
+    int dpi = 320,
+  }) async {
+    expect([width, height], [720, 1280]);
+    requestedDpi = dpi;
+    return {'ok': true, 'displayId': 17};
+  }
 
   @override
   Future<Map> swipe(
@@ -43,6 +56,7 @@ class _Screen extends LunaBridge {
   }) async {
     expect(launchPositions, isEmpty, reason: 'Captured during app launch');
     captures.add(displayId);
+    if (locked && displayId == 0) return {'ok': false, 'locked': true};
     return {
       'ok': true,
       if (scrolling) 'jpegBase64': base64Encode([swipes]),
@@ -51,6 +65,7 @@ class _Screen extends LunaBridge {
 
   @override
   Future<Map> dumpUi(int displayId) async {
+    if (locked) expect(displayId, greaterThan(0));
     if (launched == null) return {};
     final top = launchPositions.isEmpty ? 405 : launchPositions.removeAt(0);
     return {
@@ -71,6 +86,7 @@ class _Screen extends LunaBridge {
 
   @override
   Future<Map> launchApp(String packageName, int displayId) async {
+    expect(packageName, isNot('com.luna.luna'));
     launched = packageName;
     await Future<void>.delayed(const Duration(milliseconds: 50));
     return {'ok': true};
@@ -78,6 +94,72 @@ class _Screen extends LunaBridge {
 }
 
 void main() {
+  test(
+    'locking pauses foreground input but allows a background launch and tap',
+    () async {
+      final screen = _Screen()..locked = true;
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(() => server.close(force: true));
+      final agent = OpenAiAgent(screen);
+      final paused = Completer<void>();
+      final replies = [
+        {'action': 'open_app', 'package': 'clock'},
+        {'action': 'tap', 'x': 20, 'y': 30},
+        {'action': 'done', 'result': 'Ready'},
+      ];
+      server.listen((request) async {
+        final body = await utf8.decoder.bind(request).join();
+        if (replies.length == 3) expect(body, contains('Phone locked'));
+        request.response.write(
+          jsonEncode({
+            'choices': [
+              {
+                'message': {'content': jsonEncode(replies.removeAt(0))},
+              },
+            ],
+          }),
+        );
+        await request.response.close();
+      });
+      Future<TaskRun> run(int display) => agent.runTask(
+        initialRun: TaskRun(
+          id: 'lock',
+          goal: 'Open Clock',
+          status: 'running',
+          displayId: display,
+          startedAt: DateTime.now(),
+        ),
+        config: ApiConfig(
+          apiKey: 'fixture',
+          baseUrl: 'http://127.0.0.1:${server.port}/v1',
+        ),
+        useBackgroundDisplay: display != 0,
+        backgroundDpi: 280,
+        fastMode: true,
+        allowAllApps: true,
+        allowedApps: {},
+        installedApps: [],
+        memories: [],
+        callbacks: AgentCallbacks(
+          onUpdate: (run) {
+            if (run.status == 'paused') paused.complete();
+          },
+          onMemoryNote: (_) {},
+        ),
+      );
+      final foreground = run(0);
+      await paused.future;
+      agent.stop();
+      expect((await foreground).status, 'stopped');
+      expect(replies, hasLength(3));
+      expect((await run(-1)).result, 'Ready');
+      expect(screen.requestedDpi, 280);
+      expect(screen.taps, [17]);
+      expect(screen.captures, [0, 0, 17, 17]);
+    },
+    timeout: const Timeout(Duration(seconds: 6)),
+  );
+
   test('scheduled runs never use the foreground or manual chat', () async {
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     addTearDown(() => server.close(force: true));
@@ -85,6 +167,7 @@ void main() {
     final prompts = <String>[];
     const replies = [
       '{"action":"tap","x":2,"y":3}',
+      '{"action":"open_app","package":"com.luna.luna"}',
       '{"action":"open_app","package":"clock"}',
       '{"action":"tap","x":10,"y":20}',
       '{"action":"done","result":"Checked"}',
@@ -131,6 +214,7 @@ void main() {
     expect(prompts, isEmpty);
     expect((await run(true)).result, 'Checked');
     expect(prompts.join(), isNot(contains('private chat')));
+    expect(prompts.join(), contains('BLOCKED: com.luna.luna is not allowed'));
     expect(screen.captures, [17, 17]);
     expect(screen.taps, [17]);
     final pending = await run(true);

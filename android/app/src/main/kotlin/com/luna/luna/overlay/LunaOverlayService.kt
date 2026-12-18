@@ -38,6 +38,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.PowerManager
 import android.util.Base64
 import android.util.TypedValue
 import android.view.Gravity
@@ -62,6 +63,7 @@ import kotlin.math.abs
 class LunaOverlayService : Service() {
     companion object {
         private const val CHANNEL_ID = "luna_overlay_channel"
+        private const val TASK_CHANNEL = "luna_task_status"
         private const val NOTIF_ID = 1091
 
         const val ACTION_START = "com.luna.luna.overlay.START"
@@ -69,7 +71,9 @@ class LunaOverlayService : Service() {
         const val ACTION_UPDATE = "com.luna.luna.overlay.UPDATE"
         const val ACTION_SET_EXPANDED = "com.luna.luna.overlay.SET_EXPANDED"
         @Volatile
-        var isRunning: Boolean = false
+        internal var running: LunaOverlayService? = null
+            private set
+        val isRunning get() = running != null
 
         @Volatile
         var eventListener: ((Map<String, Any?>) -> Unit)? = null
@@ -143,6 +147,19 @@ class LunaOverlayService : Service() {
             canvas.translate(pad, pad)
             val p = Path()
             when (icon) {
+                "moon" -> {
+                    p.moveTo(20.98f * scale, 12.5f * scale)
+                    p.cubicTo(20.54f * scale, 20.33f * scale, 10.98f * scale, 23.89f * scale, 5.62f * scale, 18.37f * scale)
+                    p.cubicTo(0.26f * scale, 12.85f * scale, 3.93f * scale, 3.43f * scale, 11.5f * scale, 3.02f * scale)
+                    p.cubicTo(9.2f * scale, 9.6f * scale, 14.4f * scale, 14.8f * scale, 20.98f * scale, 12.5f * scale)
+                    p.close()
+                }
+                "plus" -> {
+                    p.moveTo(5f * scale, 12f * scale)
+                    p.lineTo(19f * scale, 12f * scale)
+                    p.moveTo(12f * scale, 5f * scale)
+                    p.lineTo(12f * scale, 19f * scale)
+                }
                 "x" -> {
                     p.moveTo(18f * scale, 6f * scale)
                     p.lineTo(6f * scale, 18f * scale)
@@ -333,6 +350,37 @@ class LunaOverlayService : Service() {
     private var rootView: View? = null
     private var params: WindowManager.LayoutParams? = null
     private var expanded = false
+    private var closing = false
+    private var cardHost: TaskCardActivity? = null
+    internal val dictating get() = listeningVoice
+    private val checkCardFocus = Runnable {
+        if (expanded && unlocked && !listeningVoice && cardHost == null &&
+            rootView?.hasWindowFocus() == false) {
+            runCatching {
+                startActivity(Intent(this, TaskCardActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+            }.onFailure { setBoxExpanded(false) }
+        }
+    }
+    private val power by lazy { getSystemService(PowerManager::class.java) }
+    private val taskCpu by lazy {
+        power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Luna:Task").apply {
+            setReferenceCounted(false)
+        }
+    }
+    private val unlocked get() = power.isInteractive &&
+        !getSystemService(android.app.KeyguardManager::class.java).isKeyguardLocked
+    private val screenOff = object : android.content.BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (intent.action == Intent.ACTION_SCREEN_OFF && (expanded || closing)) setBoxExpanded(false)
+        }
+    }
+
+    private fun updateTaskPower() {
+        // Renew on progress only, so a wedged engine cannot hold the CPU indefinitely.
+        if (currentStatus == "running") taskCpu.acquire(180_000L)
+        else if (taskCpu.isHeld) taskCpu.release()
+    }
     private var hasPreviewFrame = false
     private var previewGeneration = 0
     private var fetchingFrame = false
@@ -355,6 +403,13 @@ class LunaOverlayService : Service() {
 
     // Views
     private var sheetContainer: View? = null
+    private val bodyFont by lazy { Typeface.createFromAsset(assets, "flutter_assets/assets/fonts/DMSans.ttf") }
+    private val labelFont by lazy {
+        Typeface.Builder(assets, "flutter_assets/assets/fonts/DMSans.ttf")
+            .setFontVariationSettings("'wght' 650").build() ?: bodyFont
+    }
+    private lateinit var layoutVoiceHeader: (Boolean) -> Unit
+    private lateinit var sendButton: View
     private val voicePrefs by lazy { getSharedPreferences("voice", MODE_PRIVATE) }
     private lateinit var readAloud: android.widget.Switch
     private val voiceChanges = SharedPreferences.OnSharedPreferenceChangeListener { prefs, key ->
@@ -405,8 +460,9 @@ class LunaOverlayService : Service() {
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
         startForegroundWithNotif()
         buildAndAttachOverlay()
+        registerReceiver(screenOff, android.content.IntentFilter(Intent.ACTION_SCREEN_OFF))
         voicePrefs.registerOnSharedPreferenceChangeListener(voiceChanges)
-        isRunning = true
+        running = this
         mainHandler.post(previewPoller)
     }
 
@@ -414,7 +470,7 @@ class LunaOverlayService : Service() {
         when (intent?.action) {
             ACTION_START -> {
                 if (intent.getBooleanExtra("expand", false)) {
-                    setBoxExpanded(true)
+                    summonCard()
                     mainHandler.post { MainActivity.ensureEngine(this) }
                 }
             }
@@ -426,6 +482,7 @@ class LunaOverlayService : Service() {
                 val previous = currentResult
                 val previousStatus = currentStatus
                 currentStatus = intent.getStringExtra("status") ?: currentStatus
+                updateTaskPower()
                 currentTitle = intent.getStringExtra("title") ?: currentTitle
                 currentStep = intent.getStringExtra("step") ?: currentStep
                 modelUsage = intent.getStringExtra("modelUsage").orEmpty()
@@ -446,7 +503,6 @@ class LunaOverlayService : Service() {
                     (previous != currentResult || previousStatus != currentStatus)
                 if (reading && (newAnswer || !hasReply)) SpeechPlayer.stop()
                 if (newAnswer || previousStatus != currentStatus) startForegroundWithNotif()
-                val unlocked = !getSystemService(android.app.KeyguardManager::class.java).isDeviceLocked
                 val promptArrived = needsResponse && previousStatus != currentStatus
                 val alreadyOpen = expanded
                 if ((promptArrived || newAnswer) && !expanded && !listeningVoice && unlocked) {
@@ -457,15 +513,20 @@ class LunaOverlayService : Service() {
                 refreshUi()
             }
             ACTION_SET_EXPANDED -> {
-                setBoxExpanded(intent.getBooleanExtra("expanded", false))
+                if (intent.getBooleanExtra("expanded", false)) summonCard() else setBoxExpanded(false)
             }
         }
         return START_STICKY
     }
 
     override fun onDestroy() {
+        unregisterReceiver(screenOff)
+        if (taskCpu.isHeld) taskCpu.release()
         voicePrefs.unregisterOnSharedPreferenceChangeListener(voiceChanges)
-        isRunning = false
+        running = null
+        mainHandler.removeCallbacks(checkCardFocus)
+        cardHost?.finish()
+        cardHost = null
         listeningVoice = false
         mainHandler.removeCallbacks(previewPoller)
         try {
@@ -473,31 +534,41 @@ class LunaOverlayService : Service() {
         } catch (_: Exception) {
         }
         if (reading) SpeechPlayer.stop()
+        sheetContainer?.animate()?.cancel()
         bgExecutor.shutdownNow()
         super.onDestroy()
     }
 
     private fun startForegroundWithNotif() {
         val nm = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
+        val task = currentStatus != "idle"
+        val channel = if (task) TASK_CHANNEL else CHANNEL_ID
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val ch = NotificationChannel(
-                CHANNEL_ID,
-                "Luna Assistant",
-                NotificationManager.IMPORTANCE_LOW,
+                channel,
+                if (task) "Task Status" else "Luna Assistant",
+                if (task) NotificationManager.IMPORTANCE_DEFAULT else NotificationManager.IMPORTANCE_LOW,
             )
+            if (task) ch.setSound(null, null)
             ch.setShowBadge(false)
             nm.createNotificationChannel(ch)
         }
         val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            Notification.Builder(this, CHANNEL_ID)
+            Notification.Builder(this, channel)
         } else {
             @Suppress("DEPRECATION")
             Notification.Builder(this)
         }
+        if (Build.VERSION.SDK_INT >= 31 && task) {
+            builder.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
+        }
         val notif = builder
+            .setVisibility(if (task) Notification.VISIBILITY_PUBLIC else Notification.VISIBILITY_SECRET)
+            .setCategory(Notification.CATEGORY_STATUS)
             .setContentTitle("Luna")
             .setContentText(when (currentStatus) {
-                "running" -> "Working in the background · View progress"
+                "running" -> "Task running · View progress"
+                "stopped" -> "Task stopped"
                 "paused" -> "Paused · Return to task"
                 "manual" -> "You’re in control · Return to task"
                 "takeover" -> "Your turn · Tap to take over"
@@ -509,6 +580,7 @@ class LunaOverlayService : Service() {
                 else -> "Tap to ask Luna"
             })
             .setContentIntent(PendingIntent.getActivity(this, 19, Intent(this, LunaAssistActivity::class.java)
+                .setAction(LunaAssistActivity.SHOW_TASK)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
             .setOnlyAlertOnce(true)
             .setSmallIcon(com.luna.luna.R.drawable.ic_luna)
@@ -519,6 +591,11 @@ class LunaOverlayService : Service() {
 
     private fun buildAndAttachOverlay() {
         val wrapper = object : FrameLayout(this) {
+            override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
+                super.onWindowFocusChanged(hasWindowFocus)
+                if (hasWindowFocus) mainHandler.removeCallbacks(checkCardFocus)
+            }
+
             override fun dispatchKeyEvent(event: KeyEvent?): Boolean {
                 if (event?.keyCode == KeyEvent.KEYCODE_BACK && event.action == KeyEvent.ACTION_UP && expanded) {
                     setBoxExpanded(false)
@@ -535,7 +612,7 @@ class LunaOverlayService : Service() {
         val sheet = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             layoutParams = FrameLayout.LayoutParams(sheetWidth, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER)
-            setPadding(dp(16), dp(14), dp(16), dp(14))
+            setPadding(dp(14), dp(8), dp(14), dp(14))
             background = roundRect(Color.parseColor("#FFFFFF"), dp(24))
             elevation = dp(4).toFloat()
         }
@@ -561,11 +638,21 @@ class LunaOverlayService : Service() {
             }
         }
 
+        val cardIdentity = LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            addView(LucideIconView(context, "moon", Color.parseColor("#225DD9"), 2f), dp(36), dp(36))
+            addView(TextView(context).apply {
+                text = "Luna"
+                textSize = 22f
+                typeface = labelFont
+                setTextColor(Color.parseColor("#141922"))
+            })
+        }
         readAloud = android.widget.Switch(this).apply {
-            text = "Read aloud"
+            text = "Read Aloud"
             setTextColor(Color.parseColor("#111113"))
-            textSize = 14f
-            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            textSize = 16f
+            typeface = labelFont
             minHeight = dp(48)
             switchPadding = dp(6)
             thumbTintList = ColorStateList.valueOf(Color.WHITE)
@@ -590,12 +677,13 @@ class LunaOverlayService : Service() {
         }
         headerClose.addView(
             LucideIconView(this, "x", Color.parseColor("#6E6E73"), 1.8f).apply {
-                layoutParams = FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER)
+                layoutParams = FrameLayout.LayoutParams(dp(34), dp(34), Gravity.CENTER)
             },
         )
 
         val request = TextView(this).apply {
-            textSize = 15f
+            textSize = 17f
+            typeface = bodyFont
             maxLines = 2
             ellipsize = TextUtils.TruncateAt.END
             setTextColor(Color.WHITE)
@@ -607,20 +695,33 @@ class LunaOverlayService : Service() {
                 bottomMargin = dp(8)
             }
         }
-        header.addView(readAloud)
-        header.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
-        header.addView(TextView(this).apply {
-            text = "New chat"
-            textSize = 15f
-            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        val leading = FrameLayout(this).apply {
+            addView(cardIdentity)
+            addView(readAloud)
+        }
+        header.addView(leading, LinearLayout.LayoutParams(0, -2, 1f))
+        val newChatLabel = TextView(this).apply {
+            text = "New Chat"
+            textSize = 16f
+            typeface = labelFont
+            setTextColor(Color.parseColor("#174CB5"))
+            setPaddingRelative(0, 0, dp(8), 0)
+        }
+        val newChat = LinearLayout(this).apply {
+            contentDescription = "New Chat"
+            tooltipText = contentDescription
             gravity = Gravity.CENTER
-            setTextColor(Color.parseColor("#225DD9"))
+            minimumWidth = dp(48)
+            minimumHeight = dp(48)
             setPadding(dp(6), 0, dp(6), 0)
-            layoutParams = LinearLayout.LayoutParams(-2, dp(48))
+            background = roundRect(Color.parseColor("#EAF1FF"), dp(16))
+            addView(LucideIconView(context, "plus", Color.parseColor("#174CB5")), dp(30), dp(30))
+            addView(newChatLabel)
             setOnClickListener {
                 SpeechPlayer.stop()
                 inputField?.text?.clear()
                 currentStatus = "idle"
+                updateTaskPower()
                 currentTitle = "Luna"
                 currentResult = ""
                 currentStep = ""
@@ -638,7 +739,20 @@ class LunaOverlayService : Service() {
                 refreshUi()
                 startForegroundWithNotif()
             }
-        })
+        }
+        layoutVoiceHeader = { enabled ->
+            cardIdentity.visibility = if (enabled) View.GONE else View.VISIBLE
+            readAloud.visibility = if (enabled) View.VISIBLE else View.GONE
+            leading.measure(0, 0)
+            newChatLabel.visibility = View.VISIBLE
+            newChat.measure(0, 0)
+            val available = sheetWidth - sheet.paddingStart - sheet.paddingEnd
+            if (leading.measuredWidth + newChat.measuredWidth + dp(56) > available) {
+                newChatLabel.visibility = View.GONE
+            }
+        }
+        layoutVoiceHeader(VoiceModels.enabled(this))
+        header.addView(newChat)
         header.addView(headerClose)
         sheet.addView(header)
 
@@ -683,10 +797,8 @@ class LunaOverlayService : Service() {
         }
         val subtitle = TextView(this).apply {
             setTextColor(Color.parseColor("#0B3D38"))
-            textSize = 14f
-            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-            maxLines = 4
-            ellipsize = TextUtils.TruncateAt.END
+            textSize = 16f
+            typeface = labelFont
             setLineSpacing(dp(2).toFloat(), 1f)
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         }
@@ -702,7 +814,8 @@ class LunaOverlayService : Service() {
             setPadding(dp(4), dp(8), dp(4), dp(10))
             setLineSpacing(dp(4).toFloat(), 1f)
             setTextIsSelectable(true)
-            textSize = 16f
+            textSize = 17f
+            typeface = bodyFont
             visibility = View.GONE
         }
         body.addView(resTv)
@@ -870,14 +983,14 @@ class LunaOverlayService : Service() {
             visibility = View.GONE
         }
 
-        val toBtn = makeControlButton("Take over", "#FFFFFF", "#111113", "#E5E5EA").apply {
-            layoutParams = LinearLayout.LayoutParams(0, dp(48), 1f)
+        val toBtn = makeControlButton("Take Over", "#FFFFFF", "#111113", "#E5E5EA").apply {
+            layoutParams = LinearLayout.LayoutParams(0, -2, 1.3f)
             setOnClickListener {
                 emitEvent(mapOf("type" to "takeover_toggle"))
             }
         }
         val pBtn = makeControlButton("Pause", "#FFFFFF", "#111113", "#E5E5EA").apply {
-            layoutParams = LinearLayout.LayoutParams(0, dp(48), 1f).apply {
+            layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply {
                 marginStart = dp(8)
             }
             setOnClickListener {
@@ -886,7 +999,7 @@ class LunaOverlayService : Service() {
             }
         }
         val stBtn = makeControlButton("Stop", "#FFFFFF", "#DC2626", "#FECACA").apply {
-            layoutParams = LinearLayout.LayoutParams(0, dp(48), 1f).apply {
+            layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply {
                 marginStart = dp(8)
             }
             setOnClickListener {
@@ -919,7 +1032,7 @@ class LunaOverlayService : Service() {
         val cTxt = TextView(this).apply {
             setTextColor(Color.parseColor("#111113"))
             textSize = 16f
-            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            typeface = labelFont
         }
         val cBtns = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -951,6 +1064,8 @@ class LunaOverlayService : Service() {
         confirmAction = cYes
 
         message = TextView(this).apply {
+            textSize = 16f
+            typeface = bodyFont
             setTextColor(Color.parseColor("#AE2828"))
             setPadding(0, dp(6), 0, dp(8))
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
@@ -959,13 +1074,14 @@ class LunaOverlayService : Service() {
         }
 
         val inputRow = LinearLayout(this).apply {
-            setPadding(dp(12), dp(2), dp(2), dp(2))
-            background = roundRect(Color.parseColor("#F3F5F8"), dp(26))
+            minimumHeight = dp(56)
+            setPaddingRelative(dp(12), dp(4), dp(4), dp(4))
+            background = roundRect(Color.parseColor("#F3F5F8"), dp(28))
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
-                dp(52),
+                LinearLayout.LayoutParams.WRAP_CONTENT,
             )
         }
 
@@ -973,7 +1089,8 @@ class LunaOverlayService : Service() {
             hint = "Ask Luna"
             setHintTextColor(Color.parseColor("#626B79"))
             setTextColor(Color.parseColor("#111113"))
-            textSize = 17f
+            textSize = 18f
+            typeface = bodyFont
             isSingleLine = true
             isFocusable = true
             isFocusableInTouchMode = true
@@ -1045,19 +1162,14 @@ class LunaOverlayService : Service() {
             }
         }
         sendBtn.contentDescription = "Send"
-        sendBtn.visibility = View.GONE
+        sendButton = sendBtn
         sendBtn.addView(sendIcon)
 
         edit.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
                 val hasText = !s.isNullOrBlank()
-                sendBtn.visibility = if (hasText) View.VISIBLE else View.GONE
-                micBtnView?.visibility = if (hasText || !VoiceModels.enabled(this@LunaOverlayService)) View.GONE else View.VISIBLE
-                sendBtn.background = roundRect(
-                    Color.parseColor(if (hasText) "#225DD9" else "#CBD9D5"),
-                    dp(99),
-                )
+                updateComposer(VoiceModels.enabled(this@LunaOverlayService), hasText)
                 sendBtn.animate()
                     .scaleX(if (hasText) 1f else 0.92f)
                     .scaleY(if (hasText) 1f else 0.92f)
@@ -1069,9 +1181,7 @@ class LunaOverlayService : Service() {
         })
 
         val micBtn = FrameLayout(this).apply {
-            layoutParams = LinearLayout.LayoutParams(dp(48), dp(48)).apply {
-                marginEnd = dp(6)
-            }
+            layoutParams = LinearLayout.LayoutParams(dp(48), dp(48))
             background = roundRect(Color.parseColor("#EAF1FF"), dp(99))
             contentDescription = "Speak"
             setOnClickListener {
@@ -1199,6 +1309,7 @@ class LunaOverlayService : Service() {
     }
 
     private fun safeUpdateLayout() {
+        if (cardHost != null) return
         val lp = params ?: return
         val rv = rootView ?: return
         // A cold tile launch can expand the card before its first traversal.
@@ -1236,11 +1347,55 @@ class LunaOverlayService : Service() {
         }
     }
 
+    private fun summonCard() {
+        if (!unlocked) return
+        setBoxExpanded(true)
+        mainHandler.removeCallbacks(checkCardFocus)
+        if (rootView?.hasWindowFocus() == false) mainHandler.postDelayed(checkCardFocus, 650)
+    }
+
+    internal fun attachCard(host: TaskCardActivity): Boolean {
+        val sheet = sheetContainer ?: return false
+        val wrapper = rootView as? FrameLayout ?: return false
+        if (!expanded || !unlocked || wrapper.hasWindowFocus() || cardHost != null) return false
+        cardHost = host
+        wrapper.visibility = View.GONE
+        wrapper.removeView(sheet)
+        val page = FrameLayout(host).apply {
+            setBackgroundColor(Color.parseColor("#EFF3F9"))
+            fitsSystemWindows = true
+            addView(sheet, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL))
+        }
+        host.setContentView(page)
+        return true
+    }
+
+    internal fun detachCard(host: TaskCardActivity) {
+        if (cardHost !== host) return
+        cardHost = null
+        val sheet = sheetContainer ?: return
+        (sheet.parent as? FrameLayout)?.removeView(sheet)
+        (rootView as? FrameLayout)?.addView(sheet, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER_HORIZONTAL))
+        if (!host.isChangingConfigurations) {
+            expanded = false
+            if (reading) SpeechPlayer.stop()
+            refreshUi()
+        }
+    }
+
     private fun setBoxExpanded(expand: Boolean, passive: Boolean = false) {
-        expanded = expand
+        if (expand && !unlocked) return
+        mainHandler.removeCallbacks(checkCardFocus)
         val lp = params ?: return
+        val sheet = sheetContainer ?: return
+        val wasVisible = rootView?.visibility == View.VISIBLE || cardHost != null
+        val animate = unlocked && ValueAnimator.areAnimatorsEnabled()
+        expanded = expand
+        closing = false
+        sheet.animate().cancel()
         if (expand) {
-            rootView?.visibility = View.VISIBLE
+            if (cardHost == null) rootView?.visibility = View.VISIBLE
+            lp.flags = lp.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
             lp.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
             lp.x = 0
             lp.y = dp(4)
@@ -1256,39 +1411,43 @@ class LunaOverlayService : Service() {
             lp.dimAmount = if (passive) 0f else 0.22f
             safeUpdateLayout()
             refreshUi()
-            sheetContainer?.let { sc ->
-                sc.animate().cancel()
-                sc.alpha = 0f
-                sc.translationY = dp(18).toFloat()
-                sc.scaleX = 0.96f
-                sc.scaleY = 0.96f
-                sc.animate()
-                    .alpha(1f)
-                    .translationY(0f)
-                    .scaleX(1f)
-                    .scaleY(1f)
-                    .setDuration(220)
-                    .setInterpolator(DecelerateInterpolator(2.2f))
-                    .start()
+            if (!wasVisible) {
+                sheet.alpha = 0f
+                sheet.translationY = if (animate) dp(14).toFloat() else 0f
+                sheet.scaleX = if (animate) 0.98f else 1f
+                sheet.scaleY = sheet.scaleX
             }
+            sheet.animate().alpha(1f).translationY(0f).scaleX(1f).scaleY(1f)
+                .setDuration(200).setInterpolator(DecelerateInterpolator(1.6f)).start()
         } else {
             if (reading) SpeechPlayer.stop()
             listeningVoice = false
-            startForegroundWithNotif()
             hideKeyboard()
-            lp.flags = (lp.flags or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE) and
+            lp.flags = (lp.flags or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE) and
                 WindowManager.LayoutParams.FLAG_DIM_BEHIND.inv()
             lp.dimAmount = 0f
-            lp.gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
-            lp.x = 0
-            lp.y = dp(44)
-            refreshUi()
+            closing = wasVisible && animate
             safeUpdateLayout()
+            if (!closing) {
+                refreshUi()
+                cardHost?.finish()
+                return
+            }
+            sheet.animate().alpha(0f).translationY(dp(12).toFloat()).scaleX(0.99f).scaleY(0.99f)
+                .setDuration(150).setInterpolator(DecelerateInterpolator(1.5f))
+                .withEndAction {
+                    closing = false
+                    if (!expanded) {
+                        refreshUi()
+                        cardHost?.finish()
+                    }
+                }.start()
         }
     }
 
     private fun refreshUi() {
-        if (listeningVoice) return
+        if (listeningVoice || closing) return
         val cleanResult = currentResult.trim()
         val hasResult = cleanResult.isNotEmpty() && !isActiveTask
         val showPreview = hasPreviewFrame && currentDisplayId > 0 && isActiveTask && currentStatus != "clarify"
@@ -1297,7 +1456,7 @@ class LunaOverlayService : Service() {
             (!(hasResult && currentStatus == "done") && cleanStep.isNotEmpty() && !cleanStep.equals("Ready", ignoreCase = true))
 
         if (expanded) {
-            rootView?.visibility = View.VISIBLE
+            if (cardHost == null) rootView?.visibility = View.VISIBLE
             sheetContainer?.visibility = View.VISIBLE
         } else {
             sheetContainer?.visibility = View.GONE
@@ -1339,8 +1498,10 @@ class LunaOverlayService : Service() {
         resultTextView?.visibility = if (hasResult) View.VISIBLE else View.GONE
         replyActionsRow?.visibility = if (hasResult) View.VISIBLE else View.GONE
         val voiceEnabled = VoiceModels.enabled(this)
-        readAloud.visibility = if (voiceEnabled) View.VISIBLE else View.GONE
-        micBtnView?.visibility = if (voiceEnabled && inputField?.text.isNullOrBlank()) View.VISIBLE else View.GONE
+        if ((readAloud.visibility == View.VISIBLE) != voiceEnabled) {
+            layoutVoiceHeader(voiceEnabled)
+        }
+        updateComposer(voiceEnabled, !inputField?.text.isNullOrBlank())
         listenButton?.visibility = if (voiceEnabled && hasReply) View.VISIBLE else View.GONE
         if (hasResult && rendered != cleanResult) {
             rendered = cleanResult
@@ -1356,16 +1517,26 @@ class LunaOverlayService : Service() {
             confirmCard?.visibility = View.VISIBLE
             confirmText?.text = currentConfirmPrompt
             confirmAction?.visibility = if (currentStatus == "clarify") View.GONE else View.VISIBLE
-            confirmAction?.text = if (currentStatus == "takeover") "I’m done" else "Confirm"
+            confirmAction?.text = if (currentStatus == "takeover") "I’m Done" else "Confirm"
         } else {
             confirmCard?.visibility = View.GONE
         }
 
         inputField?.hint = when {
-            currentStatus == "clarify" -> "Your answer"
-            isActiveTask -> "Add instructions"
-            hasReply -> "Ask a follow-up"
+            currentStatus == "clarify" -> "Your Answer"
+            isActiveTask -> "Add Instructions"
+            hasReply -> "Ask a Follow-Up"
             else -> "Ask Luna"
+        }
+    }
+
+    private fun updateComposer(voiceEnabled: Boolean, hasText: Boolean) {
+        val showMic = voiceEnabled && !hasText
+        micBtnView?.visibility = if (showMic) View.VISIBLE else View.GONE
+        sendButton.visibility = if (showMic) View.GONE else View.VISIBLE
+        if (sendButton.isEnabled != hasText) {
+            sendButton.isEnabled = hasText
+            sendButton.background = roundRect(Color.parseColor(if (hasText) "#225DD9" else "#9AAAC5"), dp(99))
         }
     }
 
@@ -1595,8 +1766,9 @@ class LunaOverlayService : Service() {
             text = label
             gravity = Gravity.CENTER
             setTextColor(Color.parseColor(fgHex))
-            textSize = 13f
-            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            textSize = 16f
+            typeface = labelFont
+            minHeight = dp(48)
             background = roundRect(Color.parseColor(bgHex), dp(10), Color.parseColor(borderHex), dp(1))
         }
     }

@@ -51,6 +51,38 @@ void main() {
     });
   });
 
+  test('Luna icon cannot be selected by ID or image coordinates', () async {
+    phone.fields.add({
+      'text': 'Ask Luna',
+      'clickable': true,
+      'cx': 50,
+      'cy': 50,
+    });
+    phone.fields.add({
+      'text': 'Luna',
+      'clickable': true,
+      'cx': 150,
+      'cy': 150,
+      'left': 100,
+      'right': 200,
+      'top': 100,
+      'bottom': 200,
+    });
+    await screen.read(phone);
+    expect(screen.summary, isNot(contains('Luna')));
+    expect(screen.controls.single['label'], 'Timers');
+    expect(
+      await screen.resolve({'action': 'tap', 'x': 33.5, 'y': 33.5}, phone),
+      isNull,
+    );
+    for (final type in ['tap', 'click', 'long_press']) {
+      expect(
+        await screen.resolve({'action': type, 'x': 91, 'y': 105}, phone),
+        isNull,
+      );
+    }
+  });
+
   test('the virtual display supplies exact native centers, not rounded grid points', () async {
     await screen.read(phone);
     expect(screen.summary, contains('#1 tap "Timers" [360,600]'));

@@ -45,8 +45,10 @@ void main() {
         ),
       ),
     );
-    final toggle = find.text('On-device models');
+    final toggle = find.text('On-Device Models');
     expect(find.text('Automations'), findsOneWidget);
+    await tester.tap(find.text('Voice'));
+    await tester.pumpAndSettle();
     expect(find.text('Pocket TTS'), findsNothing);
     for (var i = 0; i < 3; i++) {
       expect(toggle, findsNothing);
@@ -62,8 +64,7 @@ void main() {
     expect(enabled, isFalse);
     expect(find.text('Moonshine v2'), findsNothing);
     expect(find.text('Pocket TTS'), findsNothing);
-    expect(find.text('Read replies aloud'), findsNothing);
-    expect(find.text('Automations'), findsOneWidget);
+    expect(find.text('Read Aloud'), findsNothing);
     await controller.togglePreview();
     expect(calls, ['voiceModels']);
     expect(await controller.bridge.voiceModels(), isFalse);
@@ -90,5 +91,8 @@ void main() {
         'appSettings',
       ]),
     );
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.text('Automations'), findsOneWidget);
   });
 }

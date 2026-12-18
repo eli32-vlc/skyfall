@@ -1,11 +1,14 @@
 import 'dart:convert';
+
 import 'package:shared_preferences/shared_preferences.dart';
+
 import '../models/luna_models.dart';
 
 class LunaStorage {
   static const _kApiConfig = 'luna_api_config';
   static const _kPreferredMode = 'luna_preferred_mode';
   static const _kUseBackground = 'luna_use_background';
+  static const _kCompact = 'luna_compact_display';
   static const _kAllowAllApps = 'luna_allow_all_apps';
   static const _kAllowedApps = 'luna_allowed_apps';
   static const _kMemories = 'luna_memories';
@@ -17,7 +20,10 @@ class LunaStorage {
       (await SharedPreferences.getInstance()).getBool(_kDisconnected) ?? false;
 
   Future<void> setDisconnected(bool value) async {
-    await (await SharedPreferences.getInstance()).setBool(_kDisconnected, value);
+    await (await SharedPreferences.getInstance()).setBool(
+      _kDisconnected,
+      value,
+    );
   }
 
   Future<bool> loadFastMode() async {
@@ -71,8 +77,12 @@ class LunaStorage {
     return prefs.getBool(_kUseBackground) ?? true;
   }
 
-  Future<void> saveUseBackground(bool value) async {
+  Future<bool> loadCompact() async =>
+      (await SharedPreferences.getInstance()).getBool(_kCompact) ?? false;
+
+  Future<void> saveUseBackground(bool value, {required bool compact}) async {
     final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_kCompact, compact);
     await prefs.setBool(_kUseBackground, value);
   }
 

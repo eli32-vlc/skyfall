@@ -151,6 +151,7 @@ android {
 }
 
 dependencies {
+    testImplementation("junit:junit:4.13.2")
     implementation(files(pocketDir.file("sherpa.aar")).builtBy(prepareSpeech))
     implementation(files(moonshineDir.map { it.file("classes.jar") }).builtBy(unpackMoonshine))
     implementation("dev.rikka.shizuku:api:13.1.5")

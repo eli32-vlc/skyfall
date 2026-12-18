@@ -68,6 +68,8 @@ class DaemonStatus {
   final bool overlayRunning;
   final bool isDefaultAssistant;
   final bool powerButtonTrigger;
+  final bool askLunaIcon;
+  final bool supportsVolumeShortcut;
   final bool micPermission;
   final bool notificationPermission;
 
@@ -85,6 +87,8 @@ class DaemonStatus {
     this.overlayRunning = false,
     this.isDefaultAssistant = false,
     this.powerButtonTrigger = false,
+    this.askLunaIcon = false,
+    this.supportsVolumeShortcut = false,
     this.micPermission = false,
     this.notificationPermission = false,
   });
@@ -103,6 +107,8 @@ class DaemonStatus {
     overlayRunning: map['overlayRunning'] as bool? ?? false,
     isDefaultAssistant: map['isDefaultAssistant'] as bool? ?? false,
     powerButtonTrigger: map['powerButtonTrigger'] as bool? ?? false,
+    askLunaIcon: map['askLunaIcon'] == true,
+    supportsVolumeShortcut: map['supportsVolumeShortcut'] == true,
     micPermission: map['micPermission'] as bool? ?? false,
     notificationPermission: map['notificationPermission'] as bool? ?? false,
   );
