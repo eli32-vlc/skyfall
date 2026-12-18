@@ -20,6 +20,7 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.embedding.engine.dart.DartExecutor
 import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodChannel
+import io.flutter.plugin.common.MethodCall
 import org.json.JSONArray
 import org.json.JSONObject
 import rikka.shizuku.Shizuku
@@ -171,6 +172,16 @@ private class LunaRuntime(context: Context) : ContextWrapper(context) {
     private fun screenUnavailable() =
         !getSystemService(android.os.PowerManager::class.java).isInteractive ||
             getSystemService(android.app.KeyguardManager::class.java).isKeyguardLocked
+
+    private fun dispatchDaemonCall(call: MethodCall, operation: Runnable) {
+        val overlay = LunaOverlayService.running
+        if (overlay != null && call.argument<String>("method") == "capture_frame" &&
+            call.argument<Map<String, Any?>>("params")?.get("displayId") == 0) {
+            overlay.beforeForegroundCapture { worker.execute(operation) }
+        } else {
+            worker.execute(operation)
+        }
+    }
 
     private fun pickVoice(result: MethodChannel.Result) {
         if (voicePicker != null) return result.error("busy", "Import already running", null)
@@ -436,7 +447,7 @@ private class LunaRuntime(context: Context) : ContextWrapper(context) {
                     replyJson(result, JSONObject().put("ok", true))
                 }
 
-                "daemonCall" -> worker.execute {
+                "daemonCall" -> dispatchDaemonCall(call) {
                     val method = call.argument<String>("method") ?: ""
                     val paramsMap = call.argument<Map<String, Any?>>("params") ?: emptyMap()
                     val start = android.os.SystemClock.elapsedRealtime()

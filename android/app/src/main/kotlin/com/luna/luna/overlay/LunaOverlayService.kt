@@ -1370,6 +1370,21 @@ class LunaOverlayService : Service() {
         return true
     }
 
+    internal fun beforeForegroundCapture(capture: () -> Unit) {
+        val host = cardHost ?: return capture()
+        val decor = host.window.decorView
+        if (!decor.isAttachedToWindow) return capture()
+        // Unlike the overlay, the secure fallback is itself the foreground app.
+        decor.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(view: View) = Unit
+            override fun onViewDetachedFromWindow(view: View) {
+                view.removeOnAttachStateChangeListener(this)
+                mainHandler.post { capture() }
+            }
+        })
+        host.finish()
+    }
+
     internal fun detachCard(host: TaskCardActivity) {
         if (cardHost !== host) return
         cardHost = null
