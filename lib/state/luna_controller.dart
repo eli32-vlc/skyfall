@@ -662,6 +662,18 @@ class LunaController extends ChangeNotifier {
     if (!scheduled &&
         (finalRun.status == 'done' || finalRun.status == 'report')) {
       session.remember(finalRun);
+    } else if (!scheduled && finalRun.steps.isNotEmpty) {
+      // Keep unfinished work in the chat so "continue" can pick it up.
+      final recent = finalRun.steps
+          .skip((finalRun.steps.length - 12).clamp(0, finalRun.steps.length))
+          .map(_formatStepForUser)
+          .join('; ');
+      session.remember(
+        finalRun.copyWith(
+          result:
+              'This request ${finalRun.status == 'error' ? 'failed' : 'was stopped'} before finishing. Last steps: $recent',
+        ),
+      );
     }
     history.insert(0, finalRun);
     final finishStatus = finalRun.status;

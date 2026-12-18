@@ -141,7 +141,7 @@ class LunaDaemonCore(
             "launch_app" -> {
                 val pkg = params.getString("packageName")
                 val displayId = params.optInt("displayId", if (virtualDisplayId > 0) virtualDisplayId else 0)
-                launchApp(pkg, displayId)
+                launchApp(pkg, displayId, params.optBoolean("resume", false))
             }
 
             "capture_frame" -> {
@@ -496,7 +496,7 @@ class LunaDaemonCore(
         }
     }
 
-    private fun launchApp(packageName: String, displayId: Int): JSONObject {
+    private fun launchApp(packageName: String, displayId: Int, resume: Boolean = false): JSONObject {
         if (packageName.equals("com.luna.luna", ignoreCase = true)) {
             return JSONObject().put("ok", false).put("error", "Luna cannot launch itself")
         }
@@ -527,6 +527,13 @@ class LunaDaemonCore(
             }
         }
 
+        if (resume && targetId > 0 && component != null) {
+            // NEW_TASK | RESET_TASK_IF_NEEDED, as a launcher does: keeps the open page.
+            val kept = runShell("am start --user 0 --display $targetId --windowingMode 1 -f 0x10200000 -n $component")
+            if (kept.exitCode == 0 && !kept.stdout.contains("Error")) {
+                return JSONObject().put("ok", true).put("displayId", targetId).put("resumed", true)
+            }
+        }
         var res = runShell(buildStartCmd(forceStop = false))
         // If the app was already open on Display 0 and Android refused to move it, relaunch cleanly on targetId
         if (targetId > 0 && (res.stdout.contains("Warning: Activity not started") || res.exitCode != 0)) {

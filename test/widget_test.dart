@@ -33,7 +33,7 @@ void main() {
             'name': 'open_app',
             'arguments': '{"package":"com.android.deskclock"}',
           },
-        }
+        },
       ],
     });
     expect(single['action'], 'open_app');
@@ -63,8 +63,7 @@ void main() {
     // <think> tag stripped before JSON extraction
     final think = agent.parseAssistantMessage({
       'role': 'assistant',
-      'content':
-          '<think>Checking screen coordinates {not json}</think>{"action":"done","result":"All set"}',
+      'content': '<think>Checking screen coordinates {not json}</think>{"action":"done","result":"All set"}',
     });
     expect(think['action'], 'done');
     expect(think['result'], 'All set');
@@ -78,8 +77,7 @@ void main() {
           'type': 'function',
           'function': {
             'name': 'update_todo',
-            'arguments':
-                '{"items":[{"id":"1","task":"Open Clock","status":"in_progress"},{"id":"2","task":"Set timer","status":"pending"}]}',
+            'arguments': '{"items":[{"id":"1","task":"Open Clock","status":"in_progress"},{"id":"2","task":"Set timer","status":"pending"}]}',
           },
         },
         {

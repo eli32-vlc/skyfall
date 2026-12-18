@@ -1,6 +1,7 @@
 import 'dart:ui';
 
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 /// Warm paper surfaces, ink for actions, blue only for selection and focus.
 class LunaColors {
@@ -82,6 +83,9 @@ ThemeData buildLunaTheme() {
   );
   return ThemeData(
     useMaterial3: true,
+    actionIconTheme: ActionIconThemeData(
+      backButtonIconBuilder: (_) => const Icon(LucideIcons.arrowLeft),
+    ),
     fontFamily: _body,
     textTheme: TextTheme(
       headlineMedium: lunaDisplay,

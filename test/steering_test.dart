@@ -12,6 +12,7 @@ class _Screen extends LunaBridge {
   final captures = <int>[];
   final launchPositions = <int?>[];
   String? launched;
+  final resumes = <bool>[];
   var swipes = 0;
   bool scrolling = false;
   bool locked = false;
@@ -25,7 +26,7 @@ class _Screen extends LunaBridge {
   }) async {
     expect([width, height], [720, 1280]);
     requestedDpi = dpi;
-    return {'ok': true, 'displayId': 17};
+    return {'ok': true, 'displayId': 17, 'reused': launched != null};
   }
 
   @override
@@ -85,8 +86,13 @@ class _Screen extends LunaBridge {
   }
 
   @override
-  Future<Map> launchApp(String packageName, int displayId) async {
+  Future<Map> launchApp(
+    String packageName,
+    int displayId, {
+    bool resume = false,
+  }) async {
     expect(packageName, isNot('com.luna.luna'));
+    resumes.add(resume);
     launched = packageName;
     await Future<void>.delayed(const Duration(milliseconds: 50));
     return {'ok': true};
@@ -221,6 +227,73 @@ void main() {
     expect(pending.status, 'report');
     expect(pending.result, contains('Proceed with this change?'));
   }, timeout: const Timeout(Duration(seconds: 6)));
+
+  test(
+    'a follow-up continues in the app left open in the background',
+    () async {
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(() => server.close(force: true));
+      final screen = _Screen();
+      final prompts = <String>[];
+      const replies = [
+        '{"action":"open_app","package":"clock"}',
+        '{"action":"done","result":"Opened"}',
+        '{"action":"tap","x":10,"y":20}',
+        '{"action":"open_app","package":"clock"}',
+        '{"action":"done","result":"Set"}',
+        '{"action":"done","result":"Fresh"}',
+      ];
+      server.listen((request) async {
+        prompts.add(await utf8.decoder.bind(request).join());
+        request.response.write(
+          jsonEncode({
+            'choices': [
+              {
+                'message': {'content': replies[prompts.length - 1]},
+              },
+            ],
+          }),
+        );
+        await request.response.close();
+      });
+      Future<TaskRun> run(OpenAiAgent agent, String goal) => agent.runTask(
+        initialRun: TaskRun(
+          id: goal,
+          goal: goal,
+          status: 'running',
+          displayId: -1,
+          startedAt: DateTime.now(),
+        ),
+        config: ApiConfig(
+          apiKey: 'fixture',
+          baseUrl: 'http://127.0.0.1:${server.port}/v1',
+        ),
+        useBackgroundDisplay: true,
+        fastMode: true,
+        allowAllApps: true,
+        allowedApps: {},
+        installedApps: [],
+        memories: [],
+        callbacks: AgentCallbacks(onUpdate: (_) {}, onMemoryNote: (_) {}),
+      );
+      final agent = OpenAiAgent(screen);
+      expect((await run(agent, 'Open Clock')).result, 'Opened');
+      screen.captures.clear();
+      final next = await run(agent, 'Set an alarm');
+      expect(next.result, 'Set');
+      expect(next.currentApp, 'clock');
+      expect(screen.captures, everyElement(17));
+      expect(screen.taps, [17]);
+      expect(prompts[2], contains('clock is still open'));
+      expect(screen.resumes, [false, true]);
+      // New Chat replaces the agent and starts from the visible screen.
+      screen.captures.clear();
+      await run(OpenAiAgent(screen), 'Something else');
+      expect(screen.captures.first, 0);
+      expect(prompts.last, isNot(contains('still open')));
+    },
+    timeout: const Timeout(Duration(seconds: 8)),
+  );
 
   for (final moving in [true, false]) {
     test(
