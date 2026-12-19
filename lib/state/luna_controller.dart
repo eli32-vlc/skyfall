@@ -177,11 +177,14 @@ class LunaController extends ChangeNotifier {
 
   Future<void> _backupPersistentState() async {
     if (!status.connected) return;
-    if (!apiConfig.isConfigured && memories.isEmpty) return;
+    if (!apiConfig.isConfigured && memories.isEmpty && jev.apiKey.isEmpty) {
+      return;
+    }
     try {
       final payload = jsonEncode({
         'apiConfig': apiConfig.toJson(),
         'memories': memories,
+        'jev': jsonDecode(jev.encode()),
       });
       await bridge.savePersistentConfig(payload);
     } catch (_) {}
@@ -189,31 +192,42 @@ class LunaController extends ChangeNotifier {
 
   Future<void> _restorePersistentStateIfEmpty() async {
     if (!status.connected) return;
-    if (apiConfig.isConfigured) {
-      await _backupPersistentState();
-      return;
-    }
     try {
       final res = await bridge.loadPersistentConfig();
-      if (res['ok'] != true) return;
-      final raw = res['json']?.toString() ?? '';
-      if (raw.isEmpty) return;
-      final decoded = jsonDecode(raw) as Map<String, dynamic>;
-      final cfgMap = decoded['apiConfig'];
-      if (cfgMap is Map) {
-        final restored = ApiConfig.fromJson(Map<String, dynamic>.from(cfgMap));
-        if (restored.isConfigured) {
-          apiConfig = restored;
-          await storage.saveApiConfig(restored);
-          notice = 'Restored saved API settings';
+      if (res['ok'] == true) {
+        final raw = res['json']?.toString() ?? '';
+        if (raw.isNotEmpty) {
+          final decoded = jsonDecode(raw) as Map<String, dynamic>;
+          if (!apiConfig.isConfigured) {
+            final cfgMap = decoded['apiConfig'];
+            if (cfgMap is Map) {
+              final restored = ApiConfig.fromJson(
+                Map<String, dynamic>.from(cfgMap),
+              );
+              if (restored.isConfigured) {
+                apiConfig = restored;
+                await storage.saveApiConfig(restored);
+                notice = 'Restored saved API settings';
+              }
+            }
+          }
+          final mems = decoded['memories'];
+          if (mems is List && memories.isEmpty) {
+            memories = mems.map((e) => e.toString()).toList();
+            await storage.saveMemories(memories);
+          }
+          final jevMap = decoded['jev'];
+          if (jev.apiKey.isEmpty && jevMap is Map) {
+            final restored = JevConfig.decode(jsonEncode(jevMap));
+            if (restored.apiKey.isNotEmpty) {
+              jev = restored;
+              await bridge.saveJev(restored);
+            }
+          }
         }
       }
-      final mems = decoded['memories'];
-      if (mems is List && memories.isEmpty) {
-        memories = mems.map((e) => e.toString()).toList();
-        await storage.saveMemories(memories);
-      }
     } catch (_) {}
+    await _backupPersistentState();
   }
 
   Future<void> _ensureOverlayStarted() async {
@@ -501,6 +515,7 @@ class LunaController extends ChangeNotifier {
   Future<void> saveJev(JevConfig value) async {
     await bridge.saveJev(value);
     jev = value;
+    await _backupPersistentState();
     notifyListeners();
   }
 

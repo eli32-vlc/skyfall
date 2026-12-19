@@ -11,9 +11,30 @@ import 'package:luna/services/openai_agent.dart';
 class _RunnerScreen extends LunaBridge {
   int screen = 0;
   final taps = <List<double>>[];
+  final tapDisplays = <int>[];
   final swipes = <int>[];
   final writes = <String>[];
   bool locked = false;
+  String? launched;
+  int launchedDisplay = -1;
+
+  @override
+  Future<Map> createVirtualDisplay({
+    int width = 720,
+    int height = 1280,
+    int dpi = 320,
+  }) async => {'ok': true, 'displayId': 17, 'reused': false};
+
+  @override
+  Future<Map> launchApp(
+    String packageName,
+    int displayId, {
+    bool resume = false,
+  }) async {
+    launched = packageName;
+    launchedDisplay = displayId;
+    return {'ok': true};
+  }
 
   List<Map<String, Object?>> get _nodes => switch (screen) {
     0 => [
@@ -86,6 +107,7 @@ class _RunnerScreen extends LunaBridge {
 
   @override
   Future<Map> tap(int displayId, double x, double y) async {
+    tapDisplays.add(displayId);
     taps.add([x, y]);
     if (screen < 2) screen++;
     return {'ok': true};
@@ -468,4 +490,75 @@ void main() {
     expect(run.jevSteps, 7);
     expect(run.jevLabel, 'Jev 7 steps');
   }, timeout: const Timeout(Duration(seconds: 25)));
+
+  test('Jev runs on the background display', () async {
+    final screen = _RunnerScreen();
+    var supervisorCalls = 0;
+    final server = await _serve((request) async {
+      final payload = jsonDecode(
+        await utf8.decoder.bind(request).join(),
+      ) as Map<String, dynamic>;
+      if (request.uri.path == '/decide') {
+        final controls =
+            (payload['state'] as Map)['controls'] as List? ?? const [];
+        final labels = controls
+            .map((control) => (control as Map)['label'])
+            .join(' ')
+            .toLowerCase();
+        request.response.write(
+          jsonEncode(
+            _answers({
+              'choice': 'tap_1',
+              'confidence': .94,
+            }, done: labels.contains('editor') ? .97 : .03),
+          ),
+        );
+      } else {
+        supervisorCalls++;
+        request.response.write(
+          jsonEncode({
+            'choices': [
+              {
+                'message': {
+                  'content': supervisorCalls == 1
+                      ? '{"action":"jev_goal","goal":"Open the alarm editor","done_when":"The editor is visible","app":"com.test.clock"}'
+                      : '{"action":"done","result":"Opened"}',
+                },
+              },
+            ],
+          }),
+        );
+      }
+      await request.response.close();
+    });
+
+    final run = await OpenAiAgent(screen).runTask(
+      initialRun: TaskRun(
+        id: 'bg',
+        goal: 'Set an alarm',
+        status: 'running',
+        displayId: -1,
+        startedAt: DateTime.now(),
+      ),
+      config: ApiConfig(
+        baseUrl: 'http://127.0.0.1:${server.port}/v1',
+        apiKey: 'fixture',
+        model: 'supervisor',
+      ),
+      jevConfig: () => _config('http://127.0.0.1:${server.port}'),
+      useBackgroundDisplay: true,
+      fastMode: true,
+      allowAllApps: true,
+      allowedApps: {},
+      installedApps: [],
+      memories: [],
+      callbacks: AgentCallbacks(onUpdate: (_) {}, onMemoryNote: (_) {}),
+    );
+
+    expect(run.result, 'Opened');
+    expect(screen.launched, 'com.test.clock');
+    expect(screen.launchedDisplay, 17);
+    expect(screen.tapDisplays, isNotEmpty);
+    expect(screen.tapDisplays.every((id) => id == 17), isTrue);
+  }, timeout: const Timeout(Duration(seconds: 15)));
 }

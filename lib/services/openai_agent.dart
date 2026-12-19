@@ -662,6 +662,50 @@ class OpenAiAgent {
                 break;
               }
             }
+            var jevDisplayId = captureDisplayId;
+            if (useBackgroundDisplay && targetDisplayId > 0) {
+              if (jevApp.isNotEmpty &&
+                  (!usingBackgroundApp || run.currentApp != jevApp)) {
+                final launchClock = Stopwatch()..start();
+                final launch = await bridge.launchApp(
+                  jevApp,
+                  targetDisplayId,
+                  resume: true,
+                );
+                if (launch['ok'] != true) {
+                  history.add('Launch failed: ${launch['error'] ?? jevApp}');
+                  break;
+                }
+                usingBackgroundApp = true;
+                _backgroundApp = jevApp;
+                _backgroundDisplay = targetDisplayId;
+                _backgroundCovered = false;
+                emit(run.copyWith(currentApp: jevApp, steps: List.of(steps)));
+                await _waitForLayout(
+                  targetDisplayId,
+                  launchClock,
+                  package: jevApp,
+                );
+                if (_stopped || _interruptCurrentRequest) break;
+              }
+              if (!usingBackgroundApp) {
+                steps.add(
+                  AgentStep(
+                    index: stepNum,
+                    action: 'blocked',
+                    detail: 'Open the app first',
+                    timestamp: DateTime.now(),
+                    ok: false,
+                  ),
+                );
+                history.add(
+                  'BLOCKED: Jev needs the app on the background display. Call open_app first.',
+                );
+                emit(run.copyWith(steps: List.of(steps)));
+                break;
+              }
+              jevDisplayId = targetDisplayId;
+            }
             final jevBase = run.jevGoal == jevContract ? run.jevSteps : 0;
             steps.add(
               AgentStep(
@@ -723,7 +767,7 @@ class OpenAiAgent {
                   doneWhen: (act['done_when'] as String? ?? '').trim(),
                   text: jevSlots,
                   app: jevApp,
-                  displayId: captureDisplayId,
+                  displayId: jevDisplayId,
                 ),
               );
             } finally {
@@ -1354,7 +1398,8 @@ class OpenAiAgent {
     if (canRunGoals) {
       sysPrompt.writeln(
         'Jev: for multi-step navigation inside one app, call jev_goal once with the goal, '
-        'the success condition, any text to type, and the app package if needed. Jev acts '
+        'the success condition, any text to type, and the app package so Jev opens '
+        'on the background display. Jev acts '
         'on its own and checks in every 6 steps. At a check-in, look at the screen. Call '
         'jev_goal again if the goal is unfinished, or done if it is complete. Jev types '
         'only the text you supply and stops for payments, logins, permissions and deletions; '
