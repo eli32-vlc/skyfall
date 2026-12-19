@@ -49,7 +49,7 @@ void main() {
     expect(find.text('Automations'), findsOneWidget);
     await tester.tap(find.text('Voice'));
     await tester.pumpAndSettle();
-    expect(find.text('Pocket TTS'), findsNothing);
+    expect(find.text('Spoken Replies'), findsNothing);
     for (var i = 0; i < 3; i++) {
       expect(toggle, findsNothing);
       await tester.tap(find.text('Import'));
@@ -57,13 +57,13 @@ void main() {
       if (i == 1) expect(find.text('Invalid ZIP'), findsOneWidget);
     }
     expect(find.text('Import'), findsNothing);
-    expect(find.text('Pocket TTS'), findsOneWidget);
+    expect(find.text('Spoken Replies'), findsOneWidget);
     calls.clear();
     await tester.tap(toggle);
     await tester.pumpAndSettle();
     expect(enabled, isFalse);
-    expect(find.text('Moonshine v2'), findsNothing);
-    expect(find.text('Pocket TTS'), findsNothing);
+    expect(find.text('Dictation'), findsNothing);
+    expect(find.text('Spoken Replies'), findsNothing);
     expect(find.text('Read Aloud'), findsNothing);
     await controller.togglePreview();
     expect(calls, ['voiceModels']);
@@ -71,12 +71,12 @@ void main() {
     await tester.tap(toggle);
     await tester.pumpAndSettle();
     expect(enabled, isTrue);
-    expect(find.text('Moonshine v2'), findsOneWidget);
-    expect(find.text('Pocket TTS'), findsOneWidget);
+    expect(find.text('Dictation'), findsOneWidget);
+    expect(find.text('Spoken Replies'), findsOneWidget);
     expect(controller.autoSpeak, isTrue);
     calls.clear();
     for (var i = 0; i < 2; i++) {
-      await tester.tap(find.text('Moonshine v2'));
+      await tester.tap(find.text('Dictation'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 500));
       await tester.pumpAndSettle();

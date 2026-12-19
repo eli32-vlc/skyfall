@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 
 import '../../state/luna_controller.dart';
 import '../widgets/luna_components.dart';
@@ -85,7 +85,7 @@ class _DebugScreenState extends State<DebugScreen> {
         children: [
           LunaSectionCard(
             child: LunaToggleTile(
-              icon: LucideIcons.bug,
+              icon: FontAwesomeIcons.bug,
               title: 'Log Agent Activity',
               subtitle: 'Save actions, coordinates, request times and outcomes on this device.',
               value: widget.controller.bridge.debugging,
@@ -112,7 +112,7 @@ class _DebugScreenState extends State<DebugScreen> {
                     IconButton(
                       onPressed: busy ? null : () => update(),
                       tooltip: 'Refresh',
-                      icon: const Icon(LucideIcons.refreshCw),
+                      icon: const FaIcon(FontAwesomeIcons.arrowsRotate),
                     ),
                   ],
                 ),
@@ -123,13 +123,13 @@ class _DebugScreenState extends State<DebugScreen> {
                 ),
                 const SizedBox(height: 16),
                 FilledButton.icon(
-                  icon: const Icon(LucideIcons.download),
+                  icon: const FaIcon(FontAwesomeIcons.download),
                   label: const Text('Export Log'),
                   onPressed: busy || empty ? null : () => update(export: true),
                 ),
                 const SizedBox(height: 8),
                 OutlinedButton.icon(
-                  icon: const Icon(LucideIcons.trash2),
+                  icon: const FaIcon(FontAwesomeIcons.trashCan),
                   label: const Text('Clear Log'),
                   onPressed: busy || empty ? null : clearLog,
                 ),

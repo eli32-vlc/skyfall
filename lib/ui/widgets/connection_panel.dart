@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 
 import '../../state/luna_controller.dart';
 import '../luna_theme.dart';
@@ -15,50 +15,40 @@ class ConnectionPanel extends StatelessWidget {
     final connected = c.status.connected;
     final mode = connected ? c.status.activeMode : c.preferredMode;
     final backend = mode == 'shizuku' ? 'Shizuku' : 'Root';
+    if (connected) {
+      return LunaSectionCard(
+        child: LunaSettingTile(
+          icon: mode == 'shizuku'
+              ? FontAwesomeIcons.terminal
+              : FontAwesomeIcons.shieldHalved,
+          title: backend,
+          subtitle: 'Connected',
+          trailing: TextButton(
+            onPressed: c.busy ? null : c.stopDaemon,
+            child: const Text('Disconnect'),
+          ),
+        ),
+      );
+    }
     return LunaSectionCard(
       padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              Text(
-                connected ? backend : 'App Control',
-                style: Theme.of(context).textTheme.titleLarge,
-              ),
-              LunaStatusPill(
-                label: connected
-                    ? 'Connected'
-                    : c.busy
-                    ? 'Connecting'
-                    : 'Offline',
-                active: connected,
-              ),
-            ],
-          ),
-          if (!connected) ...[
-            const SizedBox(height: 16),
-            _BackendChoices(controller: c),
-          ],
+          Text('App Control', style: Theme.of(context).textTheme.titleMedium),
+          const SizedBox(height: 2),
+          const Text('Lets Skyfall open apps, tap and type for you.'),
+          const SizedBox(height: 16),
+          _BackendChoices(controller: c),
           const SizedBox(height: 12),
-          if (connected)
-            OutlinedButton(
-              onPressed: c.busy ? null : c.stopDaemon,
-              child: const Text('Disconnect'),
-            )
-          else
-            FilledButton(
-              onPressed: c.busy
-                  ? null
-                  : mode == 'shizuku'
-                  ? c.activateShizuku
-                  : c.activateRoot,
-              child: Text(c.busy ? 'Connecting…' : 'Connect $backend'),
-            ),
+          FilledButton(
+            onPressed: c.busy
+                ? null
+                : mode == 'shizuku'
+                ? c.activateShizuku
+                : c.activateRoot,
+            child: Text(c.busy ? 'Connecting…' : 'Connect $backend'),
+          ),
           if ((c.notice ?? '').isNotEmpty) ...[
             const SizedBox(height: 12),
             Semantics(liveRegion: true, child: Text(c.notice!)),
@@ -75,12 +65,9 @@ class _BackendChoices extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    Widget choice(String mode, String label, IconData icon) {
+    Widget choice(String mode, String label, FaIconData icon) {
       final selected = controller.preferredMode == mode;
-      final foreground = selected
-          ? scheme.onPrimaryContainer
-          : LunaColors.muted;
+      final foreground = selected ? LunaColors.text : LunaColors.muted;
       return Semantics(
         selected: selected,
         inMutuallyExclusiveGroup: true,
@@ -89,20 +76,21 @@ class _BackendChoices extends StatelessWidget {
               ? null
               : () => controller.selectBackend(mode),
           style: OutlinedButton.styleFrom(
-            backgroundColor: selected
-                ? scheme.primaryContainer
-                : scheme.surfaceContainerLowest,
+            backgroundColor: selected ? LunaColors.bg : LunaColors.surface,
             foregroundColor: foreground,
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 14),
             side: BorderSide(
-              color: selected ? scheme.primary : LunaColors.border,
-              width: 1.5,
+              color: selected ? LunaColors.text : LunaColors.border,
+              width: selected ? 2 : 1.5,
             ),
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(14),
             ),
           ),
-          icon: Icon(selected ? LucideIcons.circleCheck : icon, size: 20),
+          icon: FaIcon(
+            selected ? FontAwesomeIcons.circleCheck : icon,
+            size: 20,
+          ),
           label: Text(label),
         ),
       );
@@ -111,8 +99,8 @@ class _BackendChoices extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, box) {
         final choices = [
-          choice('shizuku', 'Shizuku', LucideIcons.terminal),
-          choice('root', 'Root', LucideIcons.shield),
+          choice('shizuku', 'Shizuku', FontAwesomeIcons.terminal),
+          choice('root', 'Root', FontAwesomeIcons.shieldHalved),
         ];
         if (box.maxWidth <
             14 * MediaQuery.textScalerOf(context).scale(16) + 36) {

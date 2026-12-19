@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 
 import '../state/luna_controller.dart';
 import 'onboarding_screen.dart';
@@ -56,11 +56,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         final compact =
             MediaQuery.sizeOf(context).width <
             MediaQuery.textScalerOf(context).scale(16) * 21;
-        final action = c.activeRun == null ? 'Ask Luna' : 'View Task';
+        final action = c.activeRun == null ? 'Ask Skyfall' : 'View Task';
         const tabs = [
-          ('Setup', LucideIcons.slidersHorizontal),
-          ('Models', LucideIcons.cpu),
-          ('Memory', LucideIcons.bookmark),
+          ('Setup', FontAwesomeIcons.sliders),
+          ('Models', FontAwesomeIcons.microchip),
+          ('Memory', FontAwesomeIcons.bookmark),
         ];
         void select(int index) {
           FocusManager.instance.primaryFocus?.unfocus();
@@ -69,19 +69,26 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
         return Scaffold(
           appBar: AppBar(
-            title: Text(_tab == 0 ? 'Luna' : tabs[_tab].$1),
+            title: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: AlignmentDirectional.centerStart,
+              child: Text(_tab == 0 ? 'Zenith Skyfall' : tabs[_tab].$1),
+            ),
             actions: [
               Padding(
                 padding: const EdgeInsetsDirectional.only(end: 16),
                 child: compact
-                    ? IconButton.filledTonal(
+                    ? IconButton.filled(
                         onPressed: c.openFloatingCard,
                         tooltip: action,
-                        icon: const Icon(LucideIcons.messageCircle),
+                        icon: const FaIcon(FontAwesomeIcons.comment),
                       )
-                    : FilledButton.tonalIcon(
+                    : FilledButton.icon(
                         onPressed: c.openFloatingCard,
-                        icon: const Icon(LucideIcons.arrowUpRight, size: 20),
+                        icon: const FaIcon(
+                          FontAwesomeIcons.arrowUpRightFromSquare,
+                          size: 20,
+                        ),
                         label: Text(action),
                       ),
               ),
@@ -106,7 +113,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     destinations: [
                       for (final (label, icon) in tabs)
                         NavigationRailDestination(
-                          icon: Icon(icon),
+                          icon: FaIcon(icon),
                           label: Text(label),
                         ),
                     ],
@@ -132,7 +139,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   destinations: [
                     for (final (label, icon) in tabs)
                       NavigationDestination(
-                        icon: Icon(icon, size: 24),
+                        icon: FaIcon(icon, size: 24),
                         label: label,
                       ),
                   ],

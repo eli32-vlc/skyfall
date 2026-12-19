@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 
 import '../state/luna_controller.dart';
 import 'luna_theme.dart';
@@ -23,14 +23,9 @@ class PermissionsOnboardingScreen extends StatelessWidget {
               child: LunaResponsiveBody(
                 padding: const EdgeInsets.fromLTRB(20, 24, 20, 16),
                 children: [
-                  const Text(
-                    'Set Up Luna',
-                    style: TextStyle(
-                      fontSize: 26,
-                      fontWeight: FontWeight.w600,
-                      letterSpacing: -0.4,
-                      color: LunaColors.text,
-                    ),
+                  Text(
+                    'Set Up Zenith Skyfall',
+                    style: Theme.of(context).textTheme.headlineMedium,
                   ),
                   const SizedBox(height: 20),
                   ConnectionPanel(controller: c),
@@ -40,9 +35,9 @@ class PermissionsOnboardingScreen extends StatelessWidget {
                     child: Column(
                       children: [
                         _PermRow(
-                          icon: LucideIcons.layers,
+                          icon: FontAwesomeIcons.layerGroup,
                           title: 'Draw Over Apps',
-                          subtitle: 'Show Luna over your current app',
+                          subtitle: 'Show Skyfall over your current app',
                           granted: st.overlayPermission,
                           actionLabel: 'Allow',
                           onAction: () => c.bridge.requestOverlayPermission(),
@@ -50,7 +45,7 @@ class PermissionsOnboardingScreen extends StatelessWidget {
                         if (c.voiceModelsEnabled) ...[
                           const Divider(indent: 56),
                           _PermRow(
-                            icon: LucideIcons.mic,
+                            icon: FontAwesomeIcons.microphone,
                             title: 'Microphone',
                             subtitle: 'Transcribe English on this device',
                             granted: st.micPermission,
@@ -60,7 +55,7 @@ class PermissionsOnboardingScreen extends StatelessWidget {
                         ],
                         const Divider(indent: 56),
                         _PermRow(
-                          icon: LucideIcons.bell,
+                          icon: FontAwesomeIcons.bell,
                           title: 'Notifications',
                           subtitle: 'Show task status on the lock screen',
                           granted: st.notificationPermission,
@@ -69,9 +64,9 @@ class PermissionsOnboardingScreen extends StatelessWidget {
                         ),
                         const Divider(indent: 56),
                         _PermRow(
-                          icon: LucideIcons.sparkles,
+                          icon: FontAwesomeIcons.wandMagicSparkles,
                           title: 'Default Assistant',
-                          subtitle: 'Open Luna with a gesture',
+                          subtitle: 'Open Skyfall with a gesture',
                           granted: st.isDefaultAssistant,
                           actionLabel: 'Set',
                           onAction: () => c.setDefaultAssistant(),
@@ -100,7 +95,7 @@ class PermissionsOnboardingScreen extends StatelessWidget {
 }
 
 class _PermRow extends StatelessWidget {
-  final IconData icon;
+  final FaIconData icon;
   final String title;
   final String subtitle;
   final bool granted;
@@ -125,13 +120,13 @@ class _PermRow extends StatelessWidget {
       trailing: AnimatedSwitcher(
         duration: const Duration(milliseconds: 200),
         child: granted
-            ? const Icon(
-                LucideIcons.circleCheck,
+            ? const FaIcon(
+                FontAwesomeIcons.circleCheck,
                 key: ValueKey('granted'),
                 size: 20,
                 color: LunaColors.green,
               )
-            : FilledButton.tonal(
+            : OutlinedButton(
                 key: const ValueKey('action'),
                 onPressed: onAction,
                 child: Text(actionLabel),

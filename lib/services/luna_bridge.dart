@@ -148,11 +148,16 @@ class LunaBridge {
   Future<Map<dynamic, dynamic>> destroyVirtualDisplay() =>
       daemonCall('destroy_virtual_display');
 
-  Future<Map<dynamic, dynamic>> launchApp(String packageName, int displayId) =>
-      daemonCall('launch_app', {
-        'packageName': packageName,
-        'displayId': displayId,
-      });
+  /// [resume] brings the app's existing task forward instead of restarting it.
+  Future<Map<dynamic, dynamic>> launchApp(
+    String packageName,
+    int displayId, {
+    bool resume = false,
+  }) => daemonCall('launch_app', {
+    'packageName': packageName,
+    'displayId': displayId,
+    'resume': resume,
+  });
 
   Future<Map<dynamic, dynamic>> captureFrame(
     int displayId, {

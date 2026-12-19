@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
-import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 
 import '../../services/jev.dart';
 import '../../state/luna_controller.dart';
@@ -89,7 +89,7 @@ class _JevScreenState extends State<JevScreen> {
               child: Column(
                 children: [
                   LunaToggleTile(
-                    icon: LucideIcons.zap,
+                    icon: FontAwesomeIcons.bolt,
                     title: 'Use in Fast Mode',
                     subtitle: 'Only when your main model delegates a step. Jev sees the target and visible controls.',
                     value: enabled,
@@ -97,7 +97,7 @@ class _JevScreenState extends State<JevScreen> {
                   ),
                   const Divider(indent: 56),
                   LunaToggleTile(
-                    icon: LucideIcons.scan,
+                    icon: FontAwesomeIcons.expand,
                     title: 'Share Screenshots',
                     subtitle:
                         'Let Jev locate controls missing from Android’s list',
@@ -174,7 +174,7 @@ class _JevScreenState extends State<JevScreen> {
                   Row(
                     children: [
                       Expanded(
-                        child: FilledButton.tonal(
+                        child: OutlinedButton(
                           onPressed: busy ? null : () => submit(test: true),
                           child: const Text('Test'),
                         ),

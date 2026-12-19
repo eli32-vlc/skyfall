@@ -144,7 +144,7 @@ private class LunaRuntime(context: Context) : ContextWrapper(context) {
                 Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
                     addCategory(Intent.CATEGORY_OPENABLE)
                     type = "text/plain"
-                    putExtra(Intent.EXTRA_TITLE, "Luna-Debug.txt")
+                    putExtra(Intent.EXTRA_TITLE, "Skyfall-Debug.txt")
                 }, SAVE_LOG,
             )
         } catch (_: Exception) {
@@ -217,7 +217,7 @@ private class LunaRuntime(context: Context) : ContextWrapper(context) {
                 }
                 null
             } catch (_: Exception) {
-                "Check the Luna Voice ZIP and free up 350 MB, then retry."
+                "Check the Skyfall Voice ZIP and free up 350 MB, then retry."
             }
             mainHandler.post {
                 voicePicker = null
@@ -388,7 +388,7 @@ private class LunaRuntime(context: Context) : ContextWrapper(context) {
                     if (Build.VERSION.SDK_INT >= 33) {
                         getSystemService(android.app.StatusBarManager::class.java).requestAddTileService(
                             android.content.ComponentName(this, com.luna.luna.assistant.LunaQuickTileService::class.java),
-                            "Luna", android.graphics.drawable.Icon.createWithResource(this, R.drawable.ic_luna),
+                            "Zenith Skyfall", android.graphics.drawable.Icon.createWithResource(this, R.drawable.ic_zenith),
                             mainExecutor,
                         ) { code -> result.success(code == 1 || code == 2) }
                     } else result.success(false)

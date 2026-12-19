@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+
 import 'state/luna_controller.dart';
 import 'ui/home_screen.dart';
 import 'ui/luna_theme.dart';
@@ -43,7 +44,7 @@ class _LunaAppState extends State<LunaApp> {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Luna',
+      title: 'Zenith Skyfall',
       debugShowCheckedModeBanner: false,
       theme: buildLunaTheme(),
       home: HomeScreen(controller: _controller),

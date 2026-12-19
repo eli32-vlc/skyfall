@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 
 import '../../state/luna_controller.dart';
 import '../luna_theme.dart';
@@ -44,7 +44,7 @@ class _MemoryTabState extends State<MemoryTab> {
             hintText: 'Add a Note',
             fillColor: LunaColors.surface,
             suffixIcon: IconButton(
-              icon: const Icon(LucideIcons.plus),
+              icon: const FaIcon(FontAwesomeIcons.plus),
               tooltip: 'Add Note',
               onPressed: _add,
             ),
@@ -57,7 +57,11 @@ class _MemoryTabState extends State<MemoryTab> {
             padding: EdgeInsets.only(top: 36),
             child: Column(
               children: [
-                Icon(LucideIcons.bookmark, size: 28, color: LunaColors.subtle),
+                FaIcon(
+                  FontAwesomeIcons.bookmark,
+                  size: 28,
+                  color: LunaColors.subtle,
+                ),
                 SizedBox(height: 8),
                 Text(
                   'Save a preference for future tasks.',
@@ -81,8 +85,8 @@ class _MemoryTabState extends State<MemoryTab> {
                     trailing: IconButton(
                       tooltip: 'Delete Note',
                       onPressed: () => c.removeMemory(i),
-                      icon: const Icon(
-                        LucideIcons.trash2,
+                      icon: const FaIcon(
+                        FontAwesomeIcons.trashCan,
                         size: 22,
                         color: LunaColors.muted,
                       ),

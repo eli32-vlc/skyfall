@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 
 import '../../state/luna_controller.dart';
 import '../widgets/luna_components.dart';
@@ -48,7 +48,10 @@ class _AppAccessScreenState extends State<AppAccessScreen> {
                   child: TextField(
                     onChanged: (v) => setState(() => _query = v),
                     decoration: const InputDecoration(
-                      prefixIcon: Icon(LucideIcons.search, size: 18),
+                      prefixIcon: FaIcon(
+                        FontAwesomeIcons.magnifyingGlass,
+                        size: 18,
+                      ),
                       hintText: 'Search Apps',
                     ),
                   ),

@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 
 import '../../state/luna_controller.dart';
 import '../luna_theme.dart';
@@ -37,7 +37,7 @@ class VoiceScreen extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     const Text(
-                      'Import the Luna Voice ZIP for offline dictation and spoken replies. Chat and automation work without it.',
+                      'Import the Skyfall Voice ZIP for offline dictation and spoken replies. Chat and automation work without it.',
                     ),
                     if (c.importError != null) ...[
                       const SizedBox(height: 12),
@@ -48,7 +48,7 @@ class VoiceScreen extends StatelessWidget {
                     ],
                     const SizedBox(height: 16),
                     FilledButton.icon(
-                      icon: const Icon(LucideIcons.fileArchive),
+                      icon: const FaIcon(FontAwesomeIcons.fileZipper),
                       onPressed: c.importVoice,
                       label: const Text('Import'),
                     ),
@@ -58,7 +58,7 @@ class VoiceScreen extends StatelessWidget {
             else
               LunaSectionCard(
                 child: LunaToggleTile(
-                  icon: LucideIcons.cpu,
+                  icon: FontAwesomeIcons.microchip,
                   title: 'On-Device Models',
                   subtitle: c.voiceModelsEnabled
                       ? 'Installed · 328 MB'
@@ -69,13 +69,13 @@ class VoiceScreen extends StatelessWidget {
               ),
             if (c.voiceModelsEnabled) ...[
               const SizedBox(height: 20),
-              const LunaSectionLabel('Spoken Replies'),
+              const LunaSectionLabel('Output'),
               LunaSectionCard(
                 child: Column(
                   children: [
                     LunaSettingTile(
-                      icon: LucideIcons.audioLines,
-                      title: 'Pocket TTS',
+                      icon: FontAwesomeIcons.waveSquare,
+                      title: 'Spoken Replies',
                       subtitle:
                           c.voiceError ??
                           (c.previewing
@@ -83,14 +83,14 @@ class VoiceScreen extends StatelessWidget {
                                     ? 'Playing Preview'
                                     : 'Preparing Voice…')
                               : null),
-                      trailing: FilledButton.tonal(
+                      trailing: OutlinedButton(
                         onPressed: c.togglePreview,
                         child: Text(c.previewing ? 'Stop' : 'Preview'),
                       ),
                     ),
                     const Divider(indent: 56),
                     LunaToggleTile(
-                      icon: LucideIcons.volume2,
+                      icon: FontAwesomeIcons.volumeHigh,
                       title: 'Read Aloud',
                       subtitle: 'Read replies when the card is open.',
                       value: c.autoSpeak,
@@ -100,11 +100,11 @@ class VoiceScreen extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 20),
-              const LunaSectionLabel('Dictation'),
+              const LunaSectionLabel('Input'),
               LunaSectionCard(
                 child: LunaSettingTile(
-                  icon: LucideIcons.mic,
-                  title: 'Moonshine v2',
+                  icon: FontAwesomeIcons.microphone,
+                  title: 'Dictation',
                   subtitle: c.status.micPermission
                       ? 'Sends when you pause.'
                       : 'Allow Microphone Access',
@@ -140,16 +140,16 @@ class ShortcutsScreen extends StatelessWidget {
         listenable: c,
         builder: (context, _) => LunaResponsiveBody(
           children: [
-            const LunaSectionLabel('Open Luna'),
+            const LunaSectionLabel('Open Skyfall'),
             LunaSectionCard(
               child: Column(
                 children: [
                   if (!c.status.overlayPermission) ...[
                     LunaSettingTile(
-                      icon: LucideIcons.layers,
+                      icon: FontAwesomeIcons.layerGroup,
                       title: 'Draw Over Apps',
                       subtitle: 'Required for the floating card.',
-                      trailing: FilledButton.tonal(
+                      trailing: OutlinedButton(
                         onPressed: c.bridge.requestOverlayPermission,
                         child: const Text('Allow'),
                       ),
@@ -157,18 +157,18 @@ class ShortcutsScreen extends StatelessWidget {
                     const Divider(indent: 56),
                   ],
                   LunaSettingTile(
-                    icon: LucideIcons.messageCircle,
+                    icon: FontAwesomeIcons.comment,
                     title: 'Default Assistant',
                     onTap: c.openAssistantSettings,
                     subtitle: c.status.isDefaultAssistant
                         ? 'Swipe from a bottom corner or hold Home.'
-                        : 'Select Luna in Android settings.',
+                        : 'Select Skyfall in Android settings.',
                     trailing: c.status.isDefaultAssistant
-                        ? const Icon(
-                            LucideIcons.circleCheck,
+                        ? const FaIcon(
+                            FontAwesomeIcons.circleCheck,
                             color: LunaColors.green,
                           )
-                        : FilledButton.tonal(
+                        : OutlinedButton(
                             onPressed: c.setDefaultAssistant,
                             child: const Text('Set'),
                           ),
@@ -176,9 +176,9 @@ class ShortcutsScreen extends StatelessWidget {
                   const Divider(indent: 56),
                   if (c.status.supportsVolumeShortcut) ...[
                     LunaSettingTile(
-                      icon: LucideIcons.volume2,
+                      icon: FontAwesomeIcons.volumeHigh,
                       title: 'Volume Keys',
-                      subtitle: 'In Accessibility, select Luna and choose Hold Volume Keys. Hold both keys for 3 seconds to open the card.',
+                      subtitle: 'In Accessibility, select Skyfall and choose Hold Volume Keys. Hold both keys for 3 seconds to open the card.',
                       onTap: () async {
                         final opened = await c.bridge
                             .openAccessibilitySettings();
@@ -196,20 +196,20 @@ class ShortcutsScreen extends StatelessWidget {
                     const Divider(indent: 56),
                   ],
                   LunaToggleTile(
-                    icon: LucideIcons.power,
+                    icon: FontAwesomeIcons.powerOff,
                     title: 'Hold Power',
                     subtitle: c.settingPower
                         ? 'Checking Android settings…'
                         : c.powerNotice ??
                               (c.status.powerButtonTrigger
                                   ? 'Configured. Hold Power to test it.'
-                                  : 'Use Luna as your digital assistant.'),
+                                  : 'Use Skyfall as your digital assistant.'),
                     value: c.status.powerButtonTrigger,
                     onChanged: c.settingPower ? null : c.setPowerButtonTrigger,
                   ),
                   const Divider(indent: 56),
                   LunaSettingTile(
-                    icon: LucideIcons.settings2,
+                    icon: FontAwesomeIcons.gear,
                     title: 'Power Button Settings',
                     subtitle: 'Choose Digital Assistant for a long press.',
                     onTap: () async {
@@ -227,9 +227,9 @@ class ShortcutsScreen extends StatelessWidget {
                   ),
                   const Divider(indent: 56),
                   LunaToggleTile(
-                    icon: LucideIcons.appWindow,
-                    title: 'Ask Luna Icon',
-                    subtitle: 'Add a second app icon that opens the card. If your phone supports double or triple press, choose Ask Luna in Side Key settings.',
+                    icon: FontAwesomeIcons.windowMaximize,
+                    title: 'Ask Skyfall Icon',
+                    subtitle: 'Add a second app icon that opens the card. If your phone supports double or triple press, choose Ask Skyfall in Side Key settings.',
                     value: c.status.askLunaIcon,
                     onChanged: (enabled) async {
                       final changed = await c.bridge.setAskLunaIcon(enabled);
@@ -238,7 +238,7 @@ class ShortcutsScreen extends StatelessWidget {
                         ScaffoldMessenger.of(context).showSnackBar(
                           const SnackBar(
                             content: Text(
-                              'Android couldn’t change the Ask Luna icon.',
+                              'Android couldn’t change the Ask Skyfall icon.',
                             ),
                           ),
                         );
@@ -247,7 +247,7 @@ class ShortcutsScreen extends StatelessWidget {
                   ),
                   const Divider(indent: 56),
                   LunaSettingTile(
-                    icon: LucideIcons.panelsTopLeft,
+                    icon: FontAwesomeIcons.tableColumns,
                     title: 'Quick Settings Tile',
                     onTap: () async {
                       final added = await c.bridge.addTile();
@@ -255,7 +255,7 @@ class ShortcutsScreen extends StatelessWidget {
                       ScaffoldMessenger.of(context).showSnackBar(
                         SnackBar(
                           content: Text(
-                            added ? 'Luna is in Quick Settings.' : 'Edit Quick Settings and drag Luna into your tiles.',
+                            added ? 'Skyfall is in Quick Settings.' : 'Edit Quick Settings and drag Skyfall into your tiles.',
                           ),
                         ),
                       );
@@ -266,7 +266,7 @@ class ShortcutsScreen extends StatelessWidget {
             ),
             const SizedBox(height: 16),
             const Text(
-              'If your phone reserves the power button, use the Luna tile in Quick Settings.',
+              'If your phone reserves the power button, use the Skyfall tile in Quick Settings.',
             ),
           ],
         ),

@@ -6,9 +6,9 @@ class ApiConfig {
   final String systemPrompt;
 
   const ApiConfig({
-    this.baseUrl = 'https://api.openai.com/v1',
+    this.baseUrl = '',
     this.apiKey = '',
-    this.model = 'gpt-4o',
+    this.model = '',
     this.visionModel = '',
     this.systemPrompt = '',
   });
@@ -46,9 +46,9 @@ class ApiConfig {
   };
 
   factory ApiConfig.fromJson(Map<String, dynamic> json) => ApiConfig(
-    baseUrl: json['baseUrl'] as String? ?? 'https://api.openai.com/v1',
+    baseUrl: json['baseUrl'] as String? ?? '',
     apiKey: json['apiKey'] as String? ?? '',
-    model: json['model'] as String? ?? 'gpt-4o',
+    model: json['model'] as String? ?? '',
     visionModel: json['visionModel'] as String? ?? '',
     systemPrompt: json['systemPrompt'] as String? ?? '',
   );

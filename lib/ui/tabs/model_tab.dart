@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 
 import '../../models/luna_models.dart';
 import '../../state/luna_controller.dart';
@@ -19,7 +19,7 @@ class ModelTab extends StatelessWidget {
         const LunaSectionLabel('Chat & Planning'),
         LunaSectionCard(
           child: LunaSettingTile(
-            icon: LucideIcons.cpu,
+            icon: FontAwesomeIcons.microchip,
             title: 'Main Model',
             subtitle: c.apiConfig.isConfigured
                 ? c.apiConfig.model
@@ -38,14 +38,14 @@ class ModelTab extends StatelessWidget {
           child: Column(
             children: [
               LunaToggleTile(
-                icon: LucideIcons.zap,
+                icon: FontAwesomeIcons.bolt,
                 title: 'Fast Mode',
                 value: c.fastMode,
                 onChanged: c.setFastMode,
               ),
               const Divider(indent: 56),
               LunaSettingTile(
-                icon: LucideIcons.route,
+                icon: FontAwesomeIcons.route,
                 title: 'Jev',
                 subtitle: !c.jev.enabled
                     ? 'Off'
@@ -142,7 +142,7 @@ class _MainModelScreenState extends State<_MainModelScreen> {
       appBar: AppBar(title: const Text('Main Model')),
       body: LunaResponsiveBody(
         children: [
-          const LunaSectionLabel('OpenAI-Compatible API'),
+          const LunaSectionLabel('Chat Completions API'),
           LunaSectionCard(
             padding: const EdgeInsets.all(16),
             child: Column(
@@ -153,7 +153,7 @@ class _MainModelScreenState extends State<_MainModelScreen> {
                   keyboardType: TextInputType.url,
                   decoration: const InputDecoration(
                     labelText: 'Base URL',
-                    hintText: 'https://api.openai.com/v1',
+                    hintText: 'https://example.com/v1',
                   ),
                 ),
                 const SizedBox(height: 12),
@@ -169,8 +169,10 @@ class _MainModelScreenState extends State<_MainModelScreen> {
                       tooltip: _obscureKey ? 'Show Key' : 'Hide Key',
                       onPressed: () =>
                           setState(() => _obscureKey = !_obscureKey),
-                      icon: Icon(
-                        _obscureKey ? LucideIcons.eye : LucideIcons.eyeOff,
+                      icon: FaIcon(
+                        _obscureKey
+                            ? FontAwesomeIcons.eye
+                            : FontAwesomeIcons.eyeSlash,
                         size: 18,
                       ),
                     ),
@@ -181,7 +183,7 @@ class _MainModelScreenState extends State<_MainModelScreen> {
                   controller: _model,
                   decoration: const InputDecoration(
                     labelText: 'Model ID',
-                    hintText: 'gpt-4o',
+                    hintText: 'Model Name',
                   ),
                 ),
                 const SizedBox(height: 12),
@@ -197,7 +199,7 @@ class _MainModelScreenState extends State<_MainModelScreen> {
                 Row(
                   children: [
                     Expanded(
-                      child: FilledButton.tonal(
+                      child: OutlinedButton(
                         onPressed: _testing ? null : _test,
                         child: Text(_testing ? 'Testing…' : 'Test'),
                       ),

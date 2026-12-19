@@ -20,6 +20,11 @@ class OpenAiAgent {
   http.Client _client = http.Client();
   final _conversation = <TaskRun>[];
   String _chatSummary = '';
+  // App left open on the background display, so follow-ups continue in it.
+  String _backgroundApp = '';
+  int _backgroundDisplay = -1;
+  // An automation opened another app on top of the chat's app.
+  bool _backgroundCovered = false;
 
   void remember(TaskRun turn) => _conversation.add(turn);
 
@@ -252,7 +257,28 @@ class OpenAiAgent {
       final vd = await bridge.createVirtualDisplay(dpi: backgroundDpi);
       targetDisplayId = vd['ok'] == true ? vd['displayId'] as int? ?? -1 : -1;
       emit(run.copyWith(displayId: targetDisplayId));
+      if (vd['reused'] != true || targetDisplayId != _backgroundDisplay) {
+        _backgroundApp = '';
+      }
     }
+    // An app removed from App Access is not carried into the next request.
+    if (!allowAllApps && !allowedApps.contains(_backgroundApp)) {
+      _backgroundApp = '';
+    }
+    if (!scheduled &&
+        useBackgroundDisplay &&
+        _backgroundCovered &&
+        _backgroundApp.isNotEmpty) {
+      final front = await bridge.launchApp(
+        _backgroundApp,
+        targetDisplayId,
+        resume: true,
+      );
+      if (front['ok'] != true) _backgroundApp = '';
+      _backgroundCovered = false;
+    }
+    final resumedApp = scheduled || !useBackgroundDisplay ? '' : _backgroundApp;
+    if (resumedApp.isNotEmpty) emit(run.copyWith(currentApp: resumedApp));
 
     if ((scheduled && !useBackgroundDisplay) ||
         (useBackgroundDisplay && targetDisplayId <= 0)) {
@@ -282,14 +308,17 @@ class OpenAiAgent {
         _conversation.removeRange(0, older.length);
       }
     }
-    final history = <String>[];
+    final history = <String>[
+      if (resumedApp.isNotEmpty)
+        '$resumedApp is still open on the background display from earlier in this chat. Continue from its current page. open_app on it keeps that page.',
+    ];
     String taskSummary = '';
     int nextSummary = 20;
     final revisions = <String>[];
     int stepNum = 0;
     String? jevTarget;
     var jevUnavailable = false;
-    bool usingBackgroundApp = false;
+    bool usingBackgroundApp = resumedApp.isNotEmpty;
     bool reportOnly = false;
     TaskRun progressReport([String? report]) => run.copyWith(
       status: report?.isNotEmpty == true ? 'report' : 'stopped',
@@ -481,6 +510,18 @@ class OpenAiAgent {
         }
       }
       if (_stopped || _interruptCurrentRequest) continue;
+      // Three failed actions in a row: ask for a new plan, never stop the task.
+      bool failed(String line) =>
+          line.contains('skipped') ||
+          line.contains('failed') ||
+          line.startsWith('BLOCKED');
+      if (history.isNotEmpty &&
+          failed(history.last) &&
+          history.reversed.take(6).where(failed).length >= 3) {
+        history.add(
+          'Several actions in a row did not work. Re-plan with update_todo and try a different route.',
+        );
+      }
       final verifying = plan == null && run.jevSelection.isNotEmpty;
       if (verifying) {
         emit(run.copyWith(jevSelection: 'Main model checking Jev’s step'));
@@ -729,7 +770,7 @@ class OpenAiAgent {
                   index: stepNum,
                   action: 'blocked',
                   detail: self
-                      ? 'Luna cannot launch itself'
+                      ? 'Skyfall cannot launch itself'
                       : '$pkg not in allowlist',
                   timestamp: DateTime.now(),
                   ok: false,
@@ -748,15 +789,21 @@ class OpenAiAgent {
               ),
             );
             history.add('STEP $stepNum: open_app $pkg');
+            final resume = usingBackgroundApp && pkg == run.currentApp;
             emit(run.copyWith(currentApp: pkg, steps: List.from(steps)));
             if (useBackgroundDisplay && targetDisplayId > 0) {
               usingBackgroundApp = true;
             }
             final launchClock = Stopwatch()..start();
-            final launch = await bridge.launchApp(pkg, targetDisplayId);
+            final launch = await bridge.launchApp(
+              pkg,
+              targetDisplayId,
+              resume: resume,
+            );
             if (launch['ok'] != true) {
               history.add('Launch failed: ${launch['error'] ?? pkg}');
               usingBackgroundApp = false;
+              if (!scheduled) _backgroundApp = '';
             } else if (usingBackgroundApp &&
                 launch['displayId'] is int &&
                 launch['displayId'] > 0 &&
@@ -765,6 +812,13 @@ class OpenAiAgent {
               emit(run.copyWith(displayId: targetDisplayId));
             }
             if (launch['ok'] == true) {
+              if (usingBackgroundApp && scheduled) {
+                _backgroundCovered = true;
+              } else if (usingBackgroundApp) {
+                _backgroundApp = pkg;
+                _backgroundDisplay = targetDisplayId;
+                _backgroundCovered = false;
+              }
               await _waitForLayout(targetDisplayId, launchClock, package: pkg);
             }
             break;
@@ -1068,7 +1122,7 @@ class OpenAiAgent {
     final uri = _chatCompletionsUri(config.baseUrl);
     final sysPrompt = StringBuffer()
       ..writeln(
-        'You are Luna, a fast Android phone automation agent. Use tool calls (or valid JSON) to act.',
+        'You are Zenith Skyfall, a fast Android phone automation agent. Use tool calls (or valid JSON) to act.',
       )
       ..writeln('Screen size: ${screenW}x$screenH pixels.')
       ..writeln('Coordinate grounding (CRITICAL):')
@@ -1082,7 +1136,7 @@ class OpenAiAgent {
       )
       ..writeln('Workflow (Strict, minimal steps):')
       ..writeln(
-        'Never open Luna itself, tap its launcher icon or change its settings.',
+        'Never open Skyfall itself, tap its launcher icon or change its settings.',
       )
       ..writeln(
         '1. Start by calling update_todo to plan concise steps (you may pair update_todo with your first action).',

@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 
 import '../luna_theme.dart';
 
@@ -56,7 +56,7 @@ class LunaSectionLabel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsetsDirectional.only(start: 4, bottom: 10, top: 4),
+      padding: const EdgeInsetsDirectional.only(start: 4, bottom: 10, top: 12),
       child: Semantics(
         header: true,
         child: Text(text, style: Theme.of(context).textTheme.titleLarge),
@@ -73,22 +73,22 @@ class LunaStatusPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final color = active ? LunaColors.green : LunaColors.muted;
     return AnimatedContainer(
       duration: const Duration(milliseconds: 220),
       curve: Curves.easeOutCubic,
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(
-        color: active ? const Color(0xFFE0F6EB) : scheme.surfaceContainerHigh,
-        borderRadius: BorderRadius.circular(99),
+        color: active ? LunaColors.greenTint : LunaColors.surfaceAlt,
+        borderRadius: BorderRadius.circular(8),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(
-            active ? LucideIcons.circleCheck : LucideIcons.circleMinus,
+          FaIcon(
+            active ? FontAwesomeIcons.check : FontAwesomeIcons.minus,
             size: 18,
-            color: active ? LunaColors.green : LunaColors.muted,
+            color: color,
           ),
           const SizedBox(width: 6),
           Flexible(
@@ -97,7 +97,7 @@ class LunaStatusPill extends StatelessWidget {
               style: TextStyle(
                 fontSize: 16,
                 fontWeight: FontWeight.w600,
-                color: active ? const Color(0xFF11613E) : LunaColors.muted,
+                color: color,
               ),
             ),
           ),
@@ -107,8 +107,89 @@ class LunaStatusPill extends StatelessWidget {
   }
 }
 
+/// One choice in a short exclusive list, with an optional measurement.
+class LunaOption extends StatelessWidget {
+  final String title;
+  final String subtitle;
+  final String? figure;
+  final bool selected;
+  final VoidCallback onTap;
+
+  const LunaOption({
+    super.key,
+    required this.title,
+    required this.subtitle,
+    this.figure,
+    required this.selected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context).textTheme;
+    return Semantics(
+      button: true,
+      selected: selected,
+      inMutuallyExclusiveGroup: true,
+      child: Material(
+        color: selected ? LunaColors.bg : LunaColors.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(14),
+          side: BorderSide(
+            color: selected ? LunaColors.text : LunaColors.border,
+            width: selected ? 2 : 1.5,
+          ),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Wrap(
+                        spacing: 12,
+                        alignment: WrapAlignment.spaceBetween,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Text(title, style: theme.titleMedium),
+                          if (figure != null)
+                            Text(
+                              figure!,
+                              style: theme.bodyMedium!.copyWith(
+                                fontFeatures: lunaFigures,
+                              ),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 2),
+                      Text(subtitle, style: theme.bodyMedium),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 12),
+                FaIcon(
+                  selected
+                      ? FontAwesomeIcons.circleCheck
+                      : FontAwesomeIcons.circle,
+                  size: 24,
+                  color: selected ? LunaColors.text : LunaColors.border,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class LunaSettingTile extends StatelessWidget {
-  final IconData icon;
+  final FaIconData icon;
   final String title;
   final String? subtitle;
   final String? value;
@@ -130,15 +211,15 @@ class LunaSettingTile extends StatelessWidget {
     final theme = Theme.of(context).textTheme;
     return LayoutBuilder(
       builder: (context, box) {
-        final stack =
-            trailing != null &&
+        final narrow =
             box.maxWidth < MediaQuery.textScalerOf(context).scale(16) * 19;
+        final stack = trailing != null && narrow;
         return ListTile(
           contentPadding: const EdgeInsets.symmetric(
             horizontal: 16,
             vertical: 4,
           ),
-          leading: Icon(icon, size: 23, color: LunaColors.text),
+          leading: narrow ? null : LunaIconBadge(icon),
           title: Wrap(
             spacing: 12,
             runSpacing: 4,
@@ -146,7 +227,11 @@ class LunaSettingTile extends StatelessWidget {
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               Text(title, style: theme.titleMedium),
-              if (value != null) Text(value!, style: theme.bodyMedium),
+              if (value != null)
+                Text(
+                  value!,
+                  style: theme.bodyMedium!.copyWith(fontFeatures: lunaFigures),
+                ),
             ],
           ),
           subtitle: subtitle == null && !stack
@@ -167,7 +252,11 @@ class LunaSettingTile extends StatelessWidget {
               ? null
               : trailing ??
                     (onTap != null
-                        ? const Icon(LucideIcons.chevronRight, size: 20)
+                        ? const FaIcon(
+                            FontAwesomeIcons.chevronRight,
+                            size: 14,
+                            color: LunaColors.subtle,
+                          )
                         : null),
           onTap: onTap,
         );
@@ -177,7 +266,7 @@ class LunaSettingTile extends StatelessWidget {
 }
 
 class LunaToggleTile extends StatelessWidget {
-  final IconData icon;
+  final FaIconData icon;
   final String title;
   final String? subtitle;
   final bool value;
@@ -194,15 +283,42 @@ class LunaToggleTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final narrow =
+        MediaQuery.sizeOf(context).width <
+        MediaQuery.textScalerOf(context).scale(16) * 21;
     return SwitchListTile(
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-      secondary: Icon(icon, size: 23, color: LunaColors.text),
+      secondary: narrow ? null : LunaIconBadge(icon),
       title: Text(title, style: Theme.of(context).textTheme.titleMedium),
       subtitle: subtitle == null
           ? null
           : Text(subtitle!, style: Theme.of(context).textTheme.bodyMedium),
       value: value,
       onChanged: onChanged,
+    );
+  }
+}
+
+/// Round tinted holder that gives every settings row the same icon footprint.
+class LunaIconBadge extends StatelessWidget {
+  final FaIconData icon;
+
+  const LunaIconBadge(this.icon, {super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return ExcludeSemantics(
+      child: Container(
+        width: 40,
+        height: 40,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: scheme.primaryContainer,
+          shape: BoxShape.circle,
+        ),
+        child: FaIcon(icon, size: 17, color: scheme.onPrimaryContainer),
+      ),
     );
   }
 }

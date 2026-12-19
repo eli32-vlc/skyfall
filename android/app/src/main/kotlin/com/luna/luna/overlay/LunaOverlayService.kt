@@ -98,7 +98,7 @@ class LunaOverlayService : Service() {
                 action = ACTION_UPDATE
                 putExtra("modelUsage", state["modelUsage"] as? String ?: "")
                 putExtra("status", state["status"] as? String ?: "idle")
-                putExtra("title", state["title"] as? String ?: "Luna")
+                putExtra("title", state["title"] as? String ?: "Zenith Skyfall")
                 putExtra("step", state["step"] as? String ?: "")
                 putExtra("app", state["app"] as? String ?: "")
                 putExtra("displayId", (state["displayId"] as? Number)?.toInt() ?: -1)
@@ -118,80 +118,31 @@ class LunaOverlayService : Service() {
         }
     }
 
-    // Crisp Lucide 24x24 vector icon renderer (zero emojis or Unicode glyphs)
-    private class LucideIconView(
+    // Font Awesome solid glyph, centred in the view.
+    private class FaIconView(
         context: Context,
-        private val icon: String,
+        icon: String,
         color: Int,
-        private val strokeDp: Float = 1.9f,
     ) : View(context) {
+        private val glyph = when (icon) {
+            "plus" -> "\u002b"
+            "x" -> "\uf00d"
+            "arrow-up" -> "\uf062"
+            "open" -> "\uf08e"
+            "mic" -> "\uf130"
+            "expand" -> "\uf065"
+            else -> "\uf066"
+        }
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             this.color = color
-            style = Paint.Style.STROKE
-            strokeCap = Paint.Cap.ROUND
-            strokeJoin = Paint.Join.ROUND
+            typeface = context.resources.getFont(com.luna.luna.R.font.fa_solid)
+            textAlign = Paint.Align.CENTER
         }
 
         override fun onDraw(canvas: Canvas) {
-            super.onDraw(canvas)
-            val w = width.toFloat()
-            val h = height.toFloat()
-            val pad = w * 0.16f
-            val scale = (minOf(w, h) - pad * 2f) / 24f
-            paint.strokeWidth = TypedValue.applyDimension(
-                TypedValue.COMPLEX_UNIT_DIP,
-                strokeDp,
-                resources.displayMetrics,
-            )
-            canvas.save()
-            canvas.translate(pad, pad)
-            val p = Path()
-            when (icon) {
-                "moon" -> {
-                    p.moveTo(20.98f * scale, 12.5f * scale)
-                    p.cubicTo(20.54f * scale, 20.33f * scale, 10.98f * scale, 23.89f * scale, 5.62f * scale, 18.37f * scale)
-                    p.cubicTo(0.26f * scale, 12.85f * scale, 3.93f * scale, 3.43f * scale, 11.5f * scale, 3.02f * scale)
-                    p.cubicTo(9.2f * scale, 9.6f * scale, 14.4f * scale, 14.8f * scale, 20.98f * scale, 12.5f * scale)
-                    p.close()
-                }
-                "plus" -> {
-                    p.moveTo(5f * scale, 12f * scale)
-                    p.lineTo(19f * scale, 12f * scale)
-                    p.moveTo(12f * scale, 5f * scale)
-                    p.lineTo(12f * scale, 19f * scale)
-                }
-                "x" -> {
-                    p.moveTo(18f * scale, 6f * scale)
-                    p.lineTo(6f * scale, 18f * scale)
-                    p.moveTo(6f * scale, 6f * scale)
-                    p.lineTo(18f * scale, 18f * scale)
-                }
-                "arrow-up" -> {
-                    p.moveTo(12f * scale, 19f * scale)
-                    p.lineTo(12f * scale, 5f * scale)
-                    p.moveTo(5f * scale, 12f * scale)
-                    p.lineTo(12f * scale, 5f * scale)
-                    p.lineTo(19f * scale, 12f * scale)
-                }
-                "arrow-up-right" -> {
-                    p.moveTo(7f * scale, 17f * scale)
-                    p.lineTo(17f * scale, 7f * scale)
-                    p.moveTo(7f * scale, 7f * scale)
-                    p.lineTo(17f * scale, 7f * scale)
-                    p.lineTo(17f * scale, 17f * scale)
-                }
-                "mic" -> {
-                    // Lucide mic: capsule + U-arc + stem
-                    val capRect = RectF(9f * scale, 2f * scale, 15f * scale, 13f * scale)
-                    p.addRoundRect(capRect, 3f * scale, 3f * scale, Path.Direction.CW)
-                    val arcRect = RectF(5f * scale, 6f * scale, 19f * scale, 19f * scale)
-                    p.addArc(arcRect, 0f, 180f)
-                    p.moveTo(12f * scale, 19f * scale)
-                    p.lineTo(12f * scale, 22f * scale)
-                }
-            }
-            canvas.drawPath(p, paint)
-            canvas.restore()
+            paint.textSize = minOf(width, height) * 0.62f
+            val metrics = paint.fontMetrics
+            canvas.drawText(glyph, width / 2f, height / 2f - (metrics.ascent + metrics.descent) / 2f, paint)
         }
     }
 
@@ -278,12 +229,12 @@ class LunaOverlayService : Service() {
         }
 
         private val fallbackColors = intArrayOf(
-            Color.parseColor("#64748B"),
-            Color.parseColor("#E2E8F0"),
-            Color.parseColor("#F8FAFC"),
-            Color.parseColor("#94A3B8"),
-            Color.parseColor("#CBD5E1"),
-            Color.parseColor("#64748B"),
+            Color.parseColor("#6A657C"),
+            Color.parseColor("#E3DDF0"),
+            Color.parseColor("#F3F0FA"),
+            Color.parseColor("#9891AD"),
+            Color.parseColor("#C9C0DE"),
+            Color.parseColor("#6A657C"),
         )
         private val fallbackMatrix = Matrix()
         private val fallbackRect = RectF()
@@ -364,7 +315,7 @@ class LunaOverlayService : Service() {
     }
     private val power by lazy { getSystemService(PowerManager::class.java) }
     private val taskCpu by lazy {
-        power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Luna:Task").apply {
+        power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Skyfall:Task").apply {
             setReferenceCounted(false)
         }
     }
@@ -391,7 +342,7 @@ class LunaOverlayService : Service() {
     private val isPaused get() = currentStatus == "paused" || currentStatus == "manual"
     private val isActiveTask get() = currentStatus == "running" || isPaused || needsResponse
     private val hasReply get() = currentStatus == "done" || currentStatus == "report"
-    private var currentTitle = "Luna"
+    private var currentTitle = "Zenith Skyfall"
     private var currentStep = ""
     private var modelUsage = ""
     private var currentApp = ""
@@ -425,6 +376,10 @@ class LunaOverlayService : Service() {
 
     private var previewWrapper: FrameLayout? = null
     private var previewImage: ImageView? = null
+    private var previewFrame: FrameLayout? = null
+    private var previewGrow: View? = null
+    private var previewShrink: View? = null
+    private var previewLarge = true
 
     private var activeActionsRow: LinearLayout? = null
     private var takeOverBtn: TextView? = null
@@ -508,6 +463,11 @@ class LunaOverlayService : Service() {
                 if ((promptArrived || newAnswer) && !expanded && !listeningVoice && unlocked) {
                     setBoxExpanded(true, passive = true)
                 }
+                // Android may have hidden the open card while the task ran; show the reply in the fallback.
+                if ((promptArrived || newAnswer) && alreadyOpen && cardHost == null) {
+                    mainHandler.removeCallbacks(checkCardFocus)
+                    mainHandler.postDelayed(checkCardFocus, 650)
+                }
                 if (newAnswer && hasReply && alreadyOpen && !listeningVoice && unlocked &&
                     voicePrefs.getBoolean("auto", false)) readReply()
                 refreshUi()
@@ -546,7 +506,7 @@ class LunaOverlayService : Service() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val ch = NotificationChannel(
                 channel,
-                if (task) "Task Status" else "Luna Assistant",
+                if (task) "Task Status" else "Zenith Skyfall",
                 if (task) NotificationManager.IMPORTANCE_DEFAULT else NotificationManager.IMPORTANCE_LOW,
             )
             if (task) ch.setSound(null, null)
@@ -565,25 +525,25 @@ class LunaOverlayService : Service() {
         val notif = builder
             .setVisibility(if (task) Notification.VISIBILITY_PUBLIC else Notification.VISIBILITY_SECRET)
             .setCategory(Notification.CATEGORY_STATUS)
-            .setContentTitle("Luna")
+            .setContentTitle("Zenith Skyfall")
             .setContentText(when (currentStatus) {
                 "running" -> "Task running · View progress"
                 "stopped" -> "Task stopped"
                 "paused" -> "Paused · Return to task"
                 "manual" -> "You’re in control · Return to task"
                 "takeover" -> "Your turn · Tap to take over"
-                "clarify" -> "Luna needs your input"
+                "clarify" -> "Skyfall needs your input"
                 "confirm" -> "Waiting for your confirmation"
                 "done" -> "Reply ready · Tap to read"
                 "report" -> "Progress report · Tap to read"
                 "error" -> "Task failed · Tap for details"
-                else -> "Tap to ask Luna"
+                else -> "Tap to ask Skyfall"
             })
             .setContentIntent(PendingIntent.getActivity(this, 19, Intent(this, LunaAssistActivity::class.java)
                 .setAction(LunaAssistActivity.SHOW_TASK)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
             .setOnlyAlertOnce(true)
-            .setSmallIcon(com.luna.luna.R.drawable.ic_luna)
+            .setSmallIcon(com.luna.luna.R.drawable.ic_zenith)
             .setOngoing(true)
             .build()
         startForeground(NOTIF_ID, notif)
@@ -640,17 +600,20 @@ class LunaOverlayService : Service() {
 
         val cardIdentity = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
-            addView(LucideIconView(context, "moon", Color.parseColor("#225DD9"), 2f), dp(36), dp(36))
+            addView(ImageView(context).apply {
+                setImageResource(com.luna.luna.R.drawable.ic_zenith)
+                setColorFilter(Color.parseColor("#5B34D6"))
+            }, dp(36), dp(36))
             addView(TextView(context).apply {
-                text = "Luna"
+                text = "Zenith Skyfall"
                 textSize = 22f
                 typeface = labelFont
-                setTextColor(Color.parseColor("#141922"))
+                setTextColor(Color.parseColor("#1A1724"))
             })
         }
         readAloud = android.widget.Switch(this).apply {
             text = "Read Aloud"
-            setTextColor(Color.parseColor("#111113"))
+            setTextColor(Color.parseColor("#1A1724"))
             textSize = 16f
             typeface = labelFont
             minHeight = dp(48)
@@ -658,7 +621,7 @@ class LunaOverlayService : Service() {
             thumbTintList = ColorStateList.valueOf(Color.WHITE)
             trackTintList = ColorStateList(
                 arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
-                intArrayOf(Color.parseColor("#225DD9"), Color.parseColor("#707783")),
+                intArrayOf(Color.parseColor("#5B34D6"), Color.parseColor("#6A657C")),
             )
             isChecked = voicePrefs.getBoolean("auto", false)
             setOnCheckedChangeListener { _, enabled ->
@@ -672,11 +635,11 @@ class LunaOverlayService : Service() {
 
         val headerClose = FrameLayout(this).apply {
             layoutParams = LinearLayout.LayoutParams(dp(48), dp(48))
-            contentDescription = "Hide Luna"
+            contentDescription = "Hide Skyfall"
             setOnClickListener { setBoxExpanded(false) }
         }
         headerClose.addView(
-            LucideIconView(this, "x", Color.parseColor("#6E6E73"), 1.8f).apply {
+            FaIconView(this, "x", Color.parseColor("#6A657C")).apply {
                 layoutParams = FrameLayout.LayoutParams(dp(34), dp(34), Gravity.CENTER)
             },
         )
@@ -687,7 +650,7 @@ class LunaOverlayService : Service() {
             maxLines = 2
             ellipsize = TextUtils.TruncateAt.END
             setTextColor(Color.WHITE)
-            background = roundRect(Color.parseColor("#225DD9"), dp(18))
+            background = roundRect(Color.parseColor("#5B34D6"), dp(18))
             setPadding(dp(14), dp(9), dp(14), dp(9))
             layoutParams = LinearLayout.LayoutParams(-2, -2, 0f).apply {
                 gravity = Gravity.END
@@ -704,7 +667,7 @@ class LunaOverlayService : Service() {
             text = "New Chat"
             textSize = 16f
             typeface = labelFont
-            setTextColor(Color.parseColor("#174CB5"))
+            setTextColor(Color.parseColor("#4424B0"))
             setPaddingRelative(0, 0, dp(8), 0)
         }
         val newChat = LinearLayout(this).apply {
@@ -714,15 +677,15 @@ class LunaOverlayService : Service() {
             minimumWidth = dp(48)
             minimumHeight = dp(48)
             setPadding(dp(6), 0, dp(6), 0)
-            background = roundRect(Color.parseColor("#EAF1FF"), dp(16))
-            addView(LucideIconView(context, "plus", Color.parseColor("#174CB5")), dp(30), dp(30))
+            background = roundRect(Color.parseColor("#EDE7FD"), dp(16))
+            addView(FaIconView(context, "plus", Color.parseColor("#4424B0")), dp(30), dp(30))
             addView(newChatLabel)
             setOnClickListener {
                 SpeechPlayer.stop()
                 inputField?.text?.clear()
                 currentStatus = "idle"
                 updateTaskPower()
-                currentTitle = "Luna"
+                currentTitle = "Zenith Skyfall"
                 currentResult = ""
                 currentStep = ""
                 modelUsage = ""
@@ -761,7 +724,7 @@ class LunaOverlayService : Service() {
         val scroll = object : android.widget.ScrollView(this) {
             override fun onMeasure(widthSpec: Int, heightSpec: Int) {
                 val limit = resources.displayMetrics.heightPixels / 2
-                val spec = if (currentResult.isNotBlank() && MeasureSpec.getSize(heightSpec) > limit) {
+                val spec = if (currentResult.isNotBlank() && !isActiveTask && MeasureSpec.getSize(heightSpec) > limit) {
                     MeasureSpec.makeMeasureSpec(limit, MeasureSpec.AT_MOST)
                 } else heightSpec
                 super.onMeasure(widthSpec, spec)
@@ -780,7 +743,7 @@ class LunaOverlayService : Service() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(12), dp(9), dp(14), dp(9))
-            background = roundRect(Color.parseColor("#E6F4F1"), dp(12))
+            background = roundRect(Color.parseColor("#EDE7FD"), dp(12))
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT,
@@ -793,10 +756,10 @@ class LunaOverlayService : Service() {
             layoutParams = LinearLayout.LayoutParams(dp(8), dp(8)).apply {
                 marginEnd = dp(9)
             }
-            background = roundRect(Color.parseColor("#225DD9"), dp(99))
+            background = roundRect(Color.parseColor("#5B34D6"), dp(99))
         }
         val subtitle = TextView(this).apply {
-            setTextColor(Color.parseColor("#0B3D38"))
+            setTextColor(Color.parseColor("#2E1687"))
             textSize = 16f
             typeface = labelFont
             setLineSpacing(dp(2).toFloat(), 1f)
@@ -810,7 +773,7 @@ class LunaOverlayService : Service() {
         statusSubtitle = subtitle
 
         val resTv = TextView(this).apply {
-            setTextColor(Color.parseColor("#111817"))
+            setTextColor(Color.parseColor("#1A1724"))
             setPadding(dp(4), dp(8), dp(4), dp(10))
             setLineSpacing(dp(4).toFloat(), 1f)
             setTextIsSelectable(true)
@@ -822,17 +785,17 @@ class LunaOverlayService : Service() {
         val replyActions = LinearLayout(this).apply {
             setPadding(0, dp(6), 0, dp(12))
         }
-        val listen = makeControlButton("Listen", "#E9F1FF", "#174CB5", "#E9F1FF").apply {
+        val listen = makeControlButton("Listen", "#EDE7FD", "#4424B0", "#EDE7FD").apply {
             layoutParams = LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginEnd = dp(8) }
             setOnClickListener { readReply() }
         }
         listenButton = listen
-        val copyBtn = makeControlButton("Copy", "#F1F3F6", "#202633", "#F1F3F6").apply {
+        val copyBtn = makeControlButton("Copy", "#F3F0FA", "#1A1724", "#F3F0FA").apply {
             layoutParams = LinearLayout.LayoutParams(0, dp(48), 1f)
             setOnClickListener {
                 try {
                     val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
-                    cm?.setPrimaryClip(android.content.ClipData.newPlainText("Luna", currentResult))
+                    cm?.setPrimaryClip(android.content.ClipData.newPlainText("Zenith Skyfall", currentResult))
                     text = "Copied"
                     postDelayed({ text = "Copy" }, 1400)
                 } catch (_: Throwable) {
@@ -857,9 +820,8 @@ class LunaOverlayService : Service() {
         }
 
         val pvFrame = FrameLayout(this).apply {
-            val h = minOf(dp(320), resources.displayMetrics.heightPixels / 3)
-            layoutParams = FrameLayout.LayoutParams(h * 9 / 16, h, Gravity.CENTER_HORIZONTAL)
-            background = roundRect(Color.parseColor("#0B0F0E"), dp(18), Color.parseColor("#DCE4E1"), dp(1))
+            layoutParams = FrameLayout.LayoutParams(0, 0, Gravity.CENTER_HORIZONTAL)
+            background = roundRect(Color.parseColor("#14111C"), dp(18), Color.parseColor("#DAD3EA"), dp(1))
             clipToOutline = true
             outlineProvider = object : ViewOutlineProvider() {
                 override fun getOutline(view: View, outline: Outline) {
@@ -875,7 +837,7 @@ class LunaOverlayService : Service() {
                 FrameLayout.LayoutParams.MATCH_PARENT,
             )
             scaleType = ImageView.ScaleType.FIT_CENTER
-            setBackgroundColor(Color.parseColor("#0B0F0E"))
+            setBackgroundColor(Color.parseColor("#14111C"))
             contentDescription = "Live screen. Double tap to take over."
             val detector = android.view.GestureDetector(context, object : android.view.GestureDetector.SimpleOnGestureListener() {
                 override fun onDown(e: MotionEvent) = true
@@ -951,7 +913,7 @@ class LunaOverlayService : Service() {
             }
             background = roundRect(Color.parseColor("#B3000000"), dp(99))
             addView(
-                LucideIconView(this@LunaOverlayService, "arrow-up-right", Color.WHITE, 2.0f).apply {
+                FaIconView(this@LunaOverlayService, "open", Color.WHITE).apply {
                     layoutParams = FrameLayout.LayoutParams(dp(15), dp(15), Gravity.CENTER)
                 },
             )
@@ -963,8 +925,32 @@ class LunaOverlayService : Service() {
             }
         }
 
+        val sizeBtn = FrameLayout(this).apply {
+            layoutParams = FrameLayout.LayoutParams(dp(48), dp(48), Gravity.TOP or Gravity.START)
+            contentDescription = "Resize live screen"
+            val disc = FrameLayout(this@LunaOverlayService).apply {
+                layoutParams = FrameLayout.LayoutParams(dp(30), dp(30), Gravity.CENTER)
+                background = roundRect(Color.parseColor("#B3000000"), dp(99))
+            }
+            for (name in listOf("compress", "expand")) {
+                val icon = FaIconView(this@LunaOverlayService, name, Color.WHITE).apply {
+                    layoutParams = FrameLayout.LayoutParams(dp(15), dp(15), Gravity.CENTER)
+                }
+                if (name == "compress") previewShrink = icon else previewGrow = icon
+                disc.addView(icon)
+            }
+            addView(disc)
+            setOnClickListener {
+                previewLarge = !previewLarge
+                sizePreview()
+            }
+        }
+
         pvFrame.addView(pvImg)
         pvFrame.addView(openMainBtn)
+        pvFrame.addView(sizeBtn)
+        previewFrame = pvFrame
+        sizePreview()
         pvHolder.addView(pvFrame)
         body.addView(pvHolder)
         previewWrapper = pvHolder
@@ -983,13 +969,13 @@ class LunaOverlayService : Service() {
             visibility = View.GONE
         }
 
-        val toBtn = makeControlButton("Take Over", "#FFFFFF", "#111113", "#E5E5EA").apply {
+        val toBtn = makeControlButton("Take Over", "#FFFFFF", "#1A1724", "#E3DDF0").apply {
             layoutParams = LinearLayout.LayoutParams(0, -2, 1.3f)
             setOnClickListener {
                 emitEvent(mapOf("type" to "takeover_toggle"))
             }
         }
-        val pBtn = makeControlButton("Pause", "#FFFFFF", "#111113", "#E5E5EA").apply {
+        val pBtn = makeControlButton("Pause", "#FFFFFF", "#1A1724", "#E3DDF0").apply {
             layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply {
                 marginStart = dp(8)
             }
@@ -1026,11 +1012,11 @@ class LunaOverlayService : Service() {
             ).apply {
                 bottomMargin = dp(10)
             }
-            background = roundRect(Color.parseColor("#F5F5F7"), dp(12), Color.parseColor("#E5E5EA"), dp(1))
+            background = roundRect(Color.parseColor("#F3F0FA"), dp(12), Color.parseColor("#E3DDF0"), dp(1))
             visibility = View.GONE
         }
         val cTxt = TextView(this).apply {
-            setTextColor(Color.parseColor("#111113"))
+            setTextColor(Color.parseColor("#1A1724"))
             textSize = 16f
             typeface = labelFont
         }
@@ -1043,11 +1029,11 @@ class LunaOverlayService : Service() {
                 topMargin = dp(8)
             }
         }
-        val cYes = makeControlButton("Confirm", "#225DD9", "#FFFFFF", "#225DD9").apply {
+        val cYes = makeControlButton("Confirm", "#5B34D6", "#FFFFFF", "#5B34D6").apply {
             layoutParams = LinearLayout.LayoutParams(0, dp(48), 1f)
             setOnClickListener { emitEvent(mapOf("type" to "confirm_continue")) }
         }
-        val cNo = makeControlButton("Stop", "#FFFFFF", "#B42318", "#E5E5EA").apply {
+        val cNo = makeControlButton("Stop", "#FFFFFF", "#B42318", "#E3DDF0").apply {
             layoutParams = LinearLayout.LayoutParams(0, dp(48), 1f).apply {
                 marginStart = dp(8)
             }
@@ -1076,7 +1062,7 @@ class LunaOverlayService : Service() {
         val inputRow = LinearLayout(this).apply {
             minimumHeight = dp(56)
             setPaddingRelative(dp(12), dp(4), dp(4), dp(4))
-            background = roundRect(Color.parseColor("#F3F5F8"), dp(28))
+            background = roundRect(Color.parseColor("#F3F0FA"), dp(28))
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             layoutParams = LinearLayout.LayoutParams(
@@ -1086,9 +1072,9 @@ class LunaOverlayService : Service() {
         }
 
         val edit = EditText(this).apply {
-            hint = "Ask Luna"
-            setHintTextColor(Color.parseColor("#626B79"))
-            setTextColor(Color.parseColor("#111113"))
+            hint = "Ask Skyfall"
+            setHintTextColor(Color.parseColor("#6A657C"))
+            setTextColor(Color.parseColor("#1A1724"))
             textSize = 18f
             typeface = bodyFont
             isSingleLine = true
@@ -1135,12 +1121,12 @@ class LunaOverlayService : Service() {
             }
         }
 
-        val sendIcon = LucideIconView(this, "arrow-up", Color.WHITE, 2.0f).apply {
+        val sendIcon = FaIconView(this, "arrow-up", Color.WHITE).apply {
             layoutParams = FrameLayout.LayoutParams(dp(28), dp(28), Gravity.CENTER)
         }
         val sendBtn = FrameLayout(this).apply {
             layoutParams = LinearLayout.LayoutParams(dp(48), dp(48))
-            background = roundRect(Color.parseColor("#CBD9D5"), dp(99))
+            background = roundRect(Color.parseColor("#C9C0DE"), dp(99))
             scaleX = 0.92f
             scaleY = 0.92f
             setOnTouchListener { v, ev ->
@@ -1182,14 +1168,14 @@ class LunaOverlayService : Service() {
 
         val micBtn = FrameLayout(this).apply {
             layoutParams = LinearLayout.LayoutParams(dp(48), dp(48))
-            background = roundRect(Color.parseColor("#EAF1FF"), dp(99))
+            background = roundRect(Color.parseColor("#EDE7FD"), dp(99))
             contentDescription = "Speak"
             setOnClickListener {
                 startVoiceInput()
             }
         }
         micBtn.addView(
-            LucideIconView(this, "mic", Color.parseColor("#225DD9"), 1.9f).apply {
+            FaIconView(this, "mic", Color.parseColor("#5B34D6")).apply {
                 layoutParams = FrameLayout.LayoutParams(dp(28), dp(28), Gravity.CENTER)
             },
         )
@@ -1289,7 +1275,7 @@ class LunaOverlayService : Service() {
         } catch (e: Exception) {
             listeningVoice = false
             setBoxExpanded(true)
-            showMessage("Couldn’t open the microphone. Try opening Luna first.")
+            showMessage("Couldn’t open the microphone. Try opening Skyfall first.")
         }
     }
 
@@ -1362,7 +1348,7 @@ class LunaOverlayService : Service() {
         wrapper.visibility = View.GONE
         wrapper.removeView(sheet)
         val page = FrameLayout(host).apply {
-            setBackgroundColor(Color.parseColor("#EFF3F9"))
+            setBackgroundColor(Color.parseColor("#F3F0FA"))
             fitsSystemWindows = true
             addView(sheet, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL))
         }
@@ -1481,7 +1467,7 @@ class LunaOverlayService : Service() {
         previewWrapper?.visibility = if (showPreview) View.VISIBLE else View.GONE
 
         val showHeader = isActiveTask || showSubtitle || showPreview || hasResult
-        headerTitle?.visibility = if (showHeader && currentTitle.isNotBlank() && currentTitle != "Luna") View.VISIBLE else View.GONE
+        headerTitle?.visibility = if (showHeader && currentTitle.isNotBlank() && currentTitle != "Zenith Skyfall") View.VISIBLE else View.GONE
         headerTitle?.text = currentTitle
 
         statusBadgeContainer?.visibility = if (showSubtitle) View.VISIBLE else View.GONE
@@ -1497,10 +1483,10 @@ class LunaOverlayService : Service() {
             }
             val (bgHex, dotHex, textHex) = when {
                 currentStatus == "error" -> Triple("#FEE2E2", "#DC2626", "#991B1B")
-                currentStatus == "stopped" -> Triple("#F1F3F6", "#64748B", "#334155")
+                currentStatus == "stopped" -> Triple("#F3F0FA", "#6A657C", "#3C3750")
                 isPaused || needsResponse -> Triple("#FEF3C7", "#D97706", "#92400E")
                 currentStatus == "done" -> Triple("#DCFCE7", "#15803D", "#14532D")
-                else -> Triple("#E9F1FF", "#225DD9", "#173F8C")
+                else -> Triple("#EDE7FD", "#5B34D6", "#2E1687")
             }
             statusBadgeContainer?.background = roundRect(Color.parseColor(bgHex), dp(12))
             statusBadgeDot?.background = roundRect(Color.parseColor(dotHex), dp(99))
@@ -1541,7 +1527,7 @@ class LunaOverlayService : Service() {
             currentStatus == "clarify" -> "Your Answer"
             isActiveTask -> "Add Instructions"
             hasReply -> "Ask a Follow-Up"
-            else -> "Ask Luna"
+            else -> "Ask Skyfall"
         }
     }
 
@@ -1551,8 +1537,27 @@ class LunaOverlayService : Service() {
         sendButton.visibility = if (showMic) View.GONE else View.VISIBLE
         if (sendButton.isEnabled != hasText) {
             sendButton.isEnabled = hasText
-            sendButton.background = roundRect(Color.parseColor(if (hasText) "#225DD9" else "#9AAAC5"), dp(99))
+            sendButton.background = roundRect(Color.parseColor(if (hasText) "#5B34D6" else "#A99BE0"), dp(99))
         }
+    }
+
+    // Large fills most of the screen height; small leaves the app behind the card visible.
+    private fun sizePreview() {
+        val frame = previewFrame ?: return
+        val metrics = resources.displayMetrics
+        val width = minOf(metrics.widthPixels, dp(520)) - dp(48)
+        val wanted = if (previewLarge) metrics.heightPixels * 58 / 100 else metrics.heightPixels * 26 / 100
+        // Never narrower than the two 48dp corner buttons side by side.
+        val h = maxOf(minOf(wanted, width * lastSourceH / lastSourceW), dp(100) * lastSourceH / lastSourceW)
+        val w = h * lastSourceW / lastSourceH
+        val params = frame.layoutParams
+        if (params.width != w || params.height != h) {
+            params.width = w
+            params.height = h
+            frame.layoutParams = params
+        }
+        previewShrink?.visibility = if (previewLarge) View.VISIBLE else View.GONE
+        previewGrow?.visibility = if (previewLarge) View.GONE else View.VISIBLE
     }
 
     private fun fetchPreviewFrame(displayId: Int) {
@@ -1573,7 +1578,7 @@ class LunaOverlayService : Service() {
             JSONObject()
                 .put("displayId", displayId)
                 .put("quality", 66)
-                .put("maxWidth", 420),
+                .put("maxWidth", 720),
         )
         if (!res.optBoolean("ok", false)) return
         val b64 = res.optString("jpegBase64", "").ifEmpty { res.optString("base64", "") }
@@ -1587,6 +1592,7 @@ class LunaOverlayService : Service() {
             val firstFrame = !hasPreviewFrame
             hasPreviewFrame = true
             previewImage?.setImageBitmap(bmp)
+            sizePreview()
             if (firstFrame) refreshUi()
         }
     }
@@ -1652,7 +1658,7 @@ class LunaOverlayService : Service() {
                     android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
                 )
                 sb.setSpan(
-                    android.text.style.BackgroundColorSpan(Color.parseColor("#E8EEEC")),
+                    android.text.style.BackgroundColorSpan(Color.parseColor("#E3DDF0")),
                     lineStart,
                     sb.length,
                     android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
@@ -1735,7 +1741,7 @@ class LunaOverlayService : Service() {
                         android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
                     )
                     sb.setSpan(
-                        android.text.style.BackgroundColorSpan(Color.parseColor("#E8EEEC")),
+                        android.text.style.BackgroundColorSpan(Color.parseColor("#E3DDF0")),
                         start,
                         sb.length,
                         android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
@@ -1746,7 +1752,7 @@ class LunaOverlayService : Service() {
                     val label = tok.substring(1, split)
                     sb.append(label)
                     sb.setSpan(
-                        android.text.style.ForegroundColorSpan(Color.parseColor("#225DD9")),
+                        android.text.style.ForegroundColorSpan(Color.parseColor("#5B34D6")),
                         start,
                         sb.length,
                         android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,

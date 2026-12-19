@@ -77,7 +77,10 @@ class ScreenTargets {
         if (label.isEmpty) continue;
         if (ui['homePackage'] != null &&
             node['package'] == ui['homePackage'] &&
-            const {'luna', 'ask luna'}.contains(label.toLowerCase()) &&
+            const {
+              'zenith skyfall',
+              'ask skyfall',
+            }.contains(label.toLowerCase()) &&
             node['clickable'] == true) {
           _blocked.add(node);
           continue;

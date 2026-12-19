@@ -54,6 +54,7 @@ void main() {
         ..apiConfig = ApiConfig(
           apiKey: 'fixture',
           baseUrl: 'http://127.0.0.1:${server.port}/v1',
+          model: 'fixture',
         );
       addTearDown(c.dispose);
       await c.runTask('Previous question');
