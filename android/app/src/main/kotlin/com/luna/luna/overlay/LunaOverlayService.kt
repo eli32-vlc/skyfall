@@ -9,6 +9,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
 import android.content.res.ColorStateList
+import com.luna.luna.voice.ActivationChime
 import com.luna.luna.voice.SpeechPlayer
 import com.luna.luna.voice.VoiceModels
 import com.luna.luna.voice.DictationActivity
@@ -354,10 +355,9 @@ class LunaOverlayService : Service() {
 
     // Views
     private var sheetContainer: View? = null
-    private val bodyFont by lazy { Typeface.createFromAsset(assets, "flutter_assets/assets/fonts/DMSans.ttf") }
+    private val bodyFont by lazy { Typeface.SANS_SERIF }
     private val labelFont by lazy {
-        Typeface.Builder(assets, "flutter_assets/assets/fonts/DMSans.ttf")
-            .setFontVariationSettings("'wght' 650").build() ?: bodyFont
+        Typeface.create("sans-serif-medium", Typeface.NORMAL)
     }
     private lateinit var layoutVoiceHeader: (Boolean) -> Unit
     private lateinit var sendButton: View
@@ -1335,6 +1335,7 @@ class LunaOverlayService : Service() {
 
     private fun summonCard() {
         if (!unlocked) return
+        ActivationChime.play(this)
         setBoxExpanded(true)
         mainHandler.removeCallbacks(checkCardFocus)
         if (rootView?.hasWindowFocus() == false) mainHandler.postDelayed(checkCardFocus, 650)

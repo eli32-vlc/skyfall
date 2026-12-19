@@ -20,9 +20,10 @@ class _JevScreenState extends State<JevScreen> {
   late final url = TextEditingController(text: saved.endpoint);
   late final model = TextEditingController(text: saved.model);
   late final key = TextEditingController(text: saved.apiKey);
-  late bool enabled = saved.enabled;
+  late JevMode mode = saved.mode;
   late bool images = saved.images;
   late bool openRouter = saved.openRouter;
+  late double minConfidence = saved.minConfidence;
   bool busy = false;
   String? feedback;
 
@@ -34,17 +35,18 @@ class _JevScreenState extends State<JevScreen> {
     super.dispose();
   }
 
+  JevConfig _config() => JevConfig(
+    endpoint: url.text.trim(),
+    model: model.text.trim(),
+    apiKey: key.text.trim(),
+    mode: mode,
+    images: images,
+    openRouter: openRouter,
+    minConfidence: minConfidence,
+  );
+
   Future<void> submit({bool test = false, bool clear = false}) async {
-    final config = clear
-        ? direct
-        : JevConfig(
-            endpoint: url.text.trim(),
-            model: model.text.trim(),
-            apiKey: key.text.trim(),
-            enabled: enabled,
-            images: images,
-            openRouter: openRouter,
-          );
+    final config = clear ? direct : _config();
     if (!clear && config.validationError != null) {
       setState(() => feedback = config.validationError);
       return;
@@ -79,6 +81,7 @@ class _JevScreenState extends State<JevScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context).textTheme;
     return Scaffold(
       appBar: AppBar(title: const Text('Jev')),
       body: IgnorePointer(
@@ -86,33 +89,83 @@ class _JevScreenState extends State<JevScreen> {
         child: LunaResponsiveBody(
           children: [
             LunaSectionCard(
+              padding: const EdgeInsets.all(16),
               child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  LunaToggleTile(
-                    icon: FontAwesomeIcons.bolt,
-                    title: 'Use in Fast Mode',
-                    subtitle: 'Only when your main model delegates a step. Jev sees the target and visible controls.',
-                    value: enabled,
-                    onChanged: (value) => setState(() => enabled = value),
+                  SegmentedButton<JevMode>(
+                    direction:
+                        MediaQuery.textScalerOf(context).scale(16) * 19 >
+                            MediaQuery.sizeOf(context).width - 64
+                        ? Axis.vertical
+                        : Axis.horizontal,
+                    showSelectedIcon: false,
+                    segments: const [
+                      ButtonSegment(value: JevMode.off, label: Text('Off')),
+                      ButtonSegment(
+                        value: JevMode.runner,
+                        label: Text('Runner'),
+                      ),
+                    ],
+                    selected: {mode},
+                    onSelectionChanged: (values) =>
+                        setState(() => mode = values.first),
                   ),
-                  const Divider(indent: 56),
-                  LunaToggleTile(
-                    icon: FontAwesomeIcons.expand,
-                    title: 'Share Screenshots',
-                    subtitle:
-                        'Let Jev locate controls missing from Android’s list',
-                    value: images,
-                    onChanged: (value) => setState(() => images = value),
-                  ),
+                  if (mode == JevMode.runner) ...[
+                    const SizedBox(height: 14),
+                    Text('Checks in every 6 steps.', style: theme.bodyMedium),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Stops for payments, logins, permissions and deletions.',
+                      style: theme.bodyMedium,
+                    ),
+                  ],
                 ],
               ),
             ),
-            if (!widget.controller.fastMode && enabled)
-              const Padding(
-                padding: EdgeInsets.all(12),
-                child: Text('Turn on Fast Mode in Models to use Jev.'),
+            if (mode == JevMode.runner) ...[
+              const SizedBox(height: 20),
+              const LunaSectionLabel('Certainty'),
+              LunaSectionCard(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        Text('Minimum', style: theme.titleMedium),
+                        const Spacer(),
+                        Text(
+                          '${(minConfidence * 100).round()}%',
+                          style: theme.bodyMedium,
+                        ),
+                      ],
+                    ),
+                    Slider(
+                      value: minConfidence,
+                      min: .3,
+                      max: .95,
+                      divisions: 13,
+                      label: '${(minConfidence * 100).round()}%',
+                      onChanged: (value) =>
+                          setState(() => minConfidence = value),
+                    ),
+                  ],
+                ),
               ),
-            const SizedBox(height: 16),
+              const SizedBox(height: 12),
+              LunaSectionCard(
+                child: LunaToggleTile(
+                  icon: FontAwesomeIcons.expand,
+                  title: 'Share Screenshots',
+                  subtitle:
+                      'Finds controls missing from the accessibility tree.',
+                  value: images,
+                  onChanged: (value) => setState(() => images = value),
+                ),
+              ),
+            ],
+            const SizedBox(height: 20),
             const LunaSectionLabel('API Format'),
             LunaSectionCard(
               padding: const EdgeInsets.all(16),
@@ -192,12 +245,20 @@ class _JevScreenState extends State<JevScreen> {
                   if (feedback != null)
                     Padding(
                       padding: const EdgeInsets.only(top: 12),
-                      child: Text(feedback!),
+                      child: Semantics(
+                        liveRegion: true,
+                        child: Text(feedback!),
+                      ),
                     ),
                 ],
               ),
             ),
-            if (saved.apiKey.isNotEmpty)
+            const SizedBox(height: 12),
+            Text(
+              'Sends the goal, screen text and the screenshot when enabled.',
+              style: theme.bodySmall,
+            ),
+            if (saved.apiKey.isNotEmpty || mode != JevMode.off)
               TextButton(
                 onPressed: () => submit(clear: true),
                 child: const Text('Remove Jev Settings'),

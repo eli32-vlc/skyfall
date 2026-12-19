@@ -37,10 +37,8 @@ class LunaBridge {
     return json == null ? const JevConfig() : JevConfig.decode(json);
   }
 
-  Future<void> saveJev(JevConfig config) => _channel.invokeMethod<void>(
-    'jevSettings',
-    {'config': config.apiKey.isEmpty ? '' : config.encode()},
-  );
+  Future<void> saveJev(JevConfig config) =>
+      _channel.invokeMethod<void>('jevSettings', {'config': config.encode()});
 
   Stream<Map<dynamic, dynamic>> get events =>
       _events.receiveBroadcastStream().map((e) => e as Map<dynamic, dynamic>);
@@ -108,6 +106,12 @@ class LunaBridge {
       false;
   Future<bool> autoSpeak([bool? enabled]) async =>
       await _channel.invokeMethod<bool>('autoSpeak', {'enabled': enabled}) ??
+      false;
+
+  Future<bool> activationChime([bool? enabled]) async =>
+      await _channel.invokeMethod<bool>('activationChime', {
+        'enabled': enabled,
+      }) ??
       false;
   Future<bool> addTile() async =>
       await _channel.invokeMethod<bool>('addTile') ?? false;

@@ -64,7 +64,7 @@ class _MemoryTabState extends State<MemoryTab> {
                 ),
                 SizedBox(height: 8),
                 Text(
-                  'Save a preference for future tasks.',
+                  'No notes yet.',
                   textAlign: TextAlign.center,
                   style: TextStyle(fontSize: 16, color: LunaColors.muted),
                 ),

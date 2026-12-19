@@ -147,4 +147,114 @@ void main() {
       expect(run.steps.where((s) => s.action == 'type').length, 1);
     },
   );
+
+  test('input focuses the field, types and submits in one turn', () async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() => server.close(force: true));
+    final search = _Search();
+    final payloads = <Map>[];
+    const replies = [
+      {'action': 'input', 'id': 1, 'text': 'wifi', 'submit': true},
+      {'action': 'done', 'result': 'Searched'},
+    ];
+    server.listen((request) async {
+      final payload =
+          jsonDecode(await utf8.decoder.bind(request).join()) as Map;
+      final index = payloads.length;
+      payloads.add(payload);
+      request.response.write(
+        jsonEncode({
+          'choices': [
+            {
+              'message': {'content': jsonEncode(replies[index])},
+            },
+          ],
+        }),
+      );
+      await request.response.close();
+    });
+    final run = await OpenAiAgent(search)
+        .runTask(
+          initialRun: TaskRun(
+            id: 'input',
+            goal: 'Search for wifi',
+            status: 'running',
+            displayId: 0,
+            startedAt: DateTime.now(),
+          ),
+          config: ApiConfig(
+            apiKey: 'fixture',
+            baseUrl: 'http://127.0.0.1:${server.port}/v1',
+          ),
+          useBackgroundDisplay: false,
+          fastMode: true,
+          allowAllApps: true,
+          allowedApps: {},
+          installedApps: [],
+          memories: [],
+          callbacks: AgentCallbacks(onUpdate: (_) {}, onMemoryNote: (_) {}),
+        )
+        .timeout(const Duration(seconds: 6));
+    expect(run.result, 'Searched');
+    expect(search.writes, ['wifi']);
+    expect(search.keys, [66]);
+    expect(
+      payloads.first['tools'].toString(),
+      contains('Focuses the field first'),
+    );
+    expect(
+      payloads.first.toString(),
+      contains('Prefer scrolling and browsing'),
+    );
+    expect(run.steps.any((step) => step.action == 'type'), isTrue);
+  });
+}
+
+class _Search extends LunaBridge {
+  bool focused = false;
+  final writes = <String>[];
+  final keys = <int>[];
+
+  @override
+  Future<Map> captureFrame(
+    int displayId, {
+    int quality = 70,
+    int maxWidth = 720,
+    bool grid = false,
+  }) async => {'ok': true, 'displayId': displayId};
+
+  @override
+  Future<Map> dumpUi(int displayId) async => {
+    'displayId': displayId,
+    'nodes': [
+      {
+        'text': 'Search',
+        'editable': true,
+        'focused': focused,
+        if (focused) 'fieldKey': 'search-field',
+        'cx': 200,
+        'cy': 100,
+        'window': 1,
+      },
+    ],
+  };
+
+  @override
+  Future<Map> tap(int displayId, double x, double y) async {
+    focused = true;
+    return {'ok': true};
+  }
+
+  @override
+  Future<Map> text(int displayId, String text, String fieldKey) async {
+    if (!focused || fieldKey != 'search-field') return {'ok': false};
+    writes.add(text);
+    return {'ok': true};
+  }
+
+  @override
+  Future<Map> key(int displayId, int keyCode) async {
+    keys.add(keyCode);
+    return {'ok': true};
+  }
 }

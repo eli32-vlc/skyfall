@@ -133,9 +133,9 @@ class SetupTab extends StatelessWidget {
             children: [
               const LunaSectionLabel('Task Display'),
               for (final (value, title, figure, detail) in const [
-                (320, 'Background', '360 × 640 dp', 'Apps run out of sight.'),
-                (280, 'Compact', '411 × 731 dp', 'Fits more in each app.'),
-                (0, 'This Screen', null, 'Works on your unlocked phone.'),
+                (320, 'Background', '360 × 640 dp', 'Hidden.'),
+                (280, 'Compact', '411 × 731 dp', 'More space.'),
+                (0, 'This Screen', null, 'Needs unlock.'),
               ])
                 LunaOption(
                   title: title,
@@ -148,9 +148,7 @@ class SetupTab extends StatelessWidget {
                 ),
               const Padding(
                 padding: EdgeInsets.fromLTRB(4, 6, 4, 0),
-                child: Text(
-                  'Applies to the next task. Background and Compact support scheduled tasks and keep working while locked. Unlock to approve actions.',
-                ),
+                child: Text('Applies to the next task.'),
               ),
             ],
           ),
@@ -172,7 +170,7 @@ class _Readiness extends StatelessWidget {
     final c = controller;
     final backend = c.status.activeMode == 'shizuku' ? 'Shizuku' : 'Root';
     final (state, detail) = c.activeRun != null
-        ? ('Working', 'Skyfall is running a task.')
+        ? ('Working', '')
         : !c.status.connected
         ? ('Not Connected', 'Connect Shizuku or Root to start.')
         : !c.apiConfig.isConfigured
@@ -189,7 +187,7 @@ class _Readiness extends StatelessWidget {
           children: [
             Text(state, style: theme.headlineMedium!.copyWith(fontSize: 40)),
             const SizedBox(height: 4),
-            Text(detail, style: theme.bodyLarge),
+            if (detail.isNotEmpty) Text(detail, style: theme.bodyLarge),
           ],
         ),
       ),
