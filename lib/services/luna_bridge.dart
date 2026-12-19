@@ -109,6 +109,12 @@ class LunaBridge {
   Future<bool> autoSpeak([bool? enabled]) async =>
       await _channel.invokeMethod<bool>('autoSpeak', {'enabled': enabled}) ??
       false;
+
+  Future<bool> activationChime([bool? enabled]) async =>
+      await _channel.invokeMethod<bool>('activationChime', {
+        'enabled': enabled,
+      }) ??
+      false;
   Future<bool> addTile() async =>
       await _channel.invokeMethod<bool>('addTile') ?? false;
   Future<void> appSettings() => _channel.invokeMethod<void>('appSettings');

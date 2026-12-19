@@ -18,6 +18,17 @@ class VoiceScreen extends StatelessWidget {
         listenable: c,
         builder: (context, _) => LunaResponsiveBody(
           children: [
+            const LunaSectionLabel('Activation'),
+            LunaSectionCard(
+              child: LunaToggleTile(
+                icon: FontAwesomeIcons.bell,
+                title: 'Activation Chime',
+                subtitle: 'A short swell when the assistant card opens. Works without the voice pack.',
+                value: c.activationChime,
+                onChanged: c.setActivationChime,
+              ),
+            ),
+            const SizedBox(height: 20),
             const LunaSectionLabel('English Voice Pack'),
             if (c.voiceProgress case final int progress)
               LunaSectionCard(

@@ -13,6 +13,7 @@ import android.os.Looper
 import android.provider.Settings
 import com.luna.luna.bridge.LunaDaemonManager
 import com.luna.luna.overlay.LunaOverlayService
+import com.luna.luna.voice.ActivationChime
 import com.luna.luna.voice.SpeechPlayer
 import com.luna.luna.voice.VoiceModels
 import io.flutter.embedding.android.FlutterActivity
@@ -375,6 +376,10 @@ private class LunaRuntime(context: Context) : ContextWrapper(context) {
                 "voiceModels" -> {
                     call.argument<Boolean>("enabled")?.let { VoiceModels.setEnabled(this, it) }
                     result.success(VoiceModels.enabled(this))
+                }
+                "activationChime" -> {
+                    call.argument<Boolean>("enabled")?.let { ActivationChime.setEnabled(this, it) }
+                    result.success(ActivationChime.enabled(this))
                 }
                 "autoSpeak" -> {
                     val prefs = getSharedPreferences("voice", MODE_PRIVATE)

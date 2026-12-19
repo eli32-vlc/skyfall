@@ -9,6 +9,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
 import android.content.res.ColorStateList
+import com.luna.luna.voice.ActivationChime
 import com.luna.luna.voice.SpeechPlayer
 import com.luna.luna.voice.VoiceModels
 import com.luna.luna.voice.DictationActivity
@@ -1335,6 +1336,7 @@ class LunaOverlayService : Service() {
 
     private fun summonCard() {
         if (!unlocked) return
+        ActivationChime.play(this)
         setBoxExpanded(true)
         mainHandler.removeCallbacks(checkCardFocus)
         if (rootView?.hasWindowFocus() == false) mainHandler.postDelayed(checkCardFocus, 650)

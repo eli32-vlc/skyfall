@@ -37,6 +37,7 @@ class LunaController extends ChangeNotifier {
   bool onboardingDone = true;
   bool initialized = false;
   bool autoSpeak = false;
+  bool activationChime = true;
   bool voiceModelsEnabled = false;
   bool voiceInstalled = false;
   int? voiceProgress;
@@ -67,6 +68,7 @@ class LunaController extends ChangeNotifier {
     voiceInstalled = await bridge.voiceInstalled();
     voiceModelsEnabled = await bridge.voiceModels();
     autoSpeak = await bridge.autoSpeak();
+    activationChime = await bridge.activationChime();
     apiConfig = await storage.loadApiConfig();
     try {
       jev = await bridge.loadJev();
@@ -142,6 +144,11 @@ class LunaController extends ChangeNotifier {
 
   Future<void> setAutoSpeak(bool value) async {
     autoSpeak = await bridge.autoSpeak(value);
+    notifyListeners();
+  }
+
+  Future<void> setActivationChime(bool value) async {
+    activationChime = await bridge.activationChime(value);
     notifyListeners();
   }
 
