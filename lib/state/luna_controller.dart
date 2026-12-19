@@ -618,7 +618,7 @@ class LunaController extends ChangeNotifier {
         .runTask(
           initialRun: initial,
           scheduled: scheduled,
-          jevConfig: () => fastMode && jev.enabled ? jev : null,
+          jevConfig: () => jev.enabled ? jev : null,
           config: apiConfig,
           useBackgroundDisplay: !forceForeground && useBackground,
           backgroundDpi: backgroundDpi,
@@ -915,6 +915,13 @@ class LunaController extends ChangeNotifier {
     return text;
   }
 
+  /// Friendly one-line description of a step, shared by the overlay and the
+  /// in-app activity feed.
+  String describeStep(AgentStep step) => _formatStepForUser(step);
+
+  /// Human name for a package, falling back to a tidy version of its id.
+  String appNameFor(String packageName) => _appNameForPackage(packageName);
+
   String _formatStepForUser(AgentStep step) {
     final detail = step.detail.trim();
     switch (step.action) {
@@ -984,8 +991,7 @@ class LunaController extends ChangeNotifier {
         ? _formatStepForUser(run.steps.last)
         : (run != null ? 'Looking at screen' : '');
     await bridge.updateOverlay(
-      modelUsage:
-          usage != null && (usage.jevCalls > 0 || (fastMode && jev.enabled))
+      modelUsage: usage != null && (usage.jevCalls > 0 || jev.enabled)
           ? usage.jevLabel
           : '',
       status: overrideStatus ?? run?.status ?? 'idle',

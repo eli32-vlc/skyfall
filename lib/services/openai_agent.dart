@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import '../models/luna_models.dart';
 import 'luna_bridge.dart';
 import 'jev.dart';
+import 'jev_agent.dart';
 import 'screen_targets.dart';
 
 class AgentCallbacks {
@@ -428,13 +429,19 @@ class OpenAiAgent {
 
       if (_stopped || _interruptCurrentRequest) continue;
       Map<String, dynamic>? plan;
-      final jev = fastMode && !jevUnavailable && !reportOnly
-          ? jevConfig?.call()
-          : null;
+      final jev = !jevUnavailable && !reportOnly ? jevConfig?.call() : null;
+      // Assistant mode: Jev finds one control the supervisor asked for.
       final canDelegate =
           jev != null &&
-          jev.enabled &&
+          jev.assists &&
           (controls.isNotEmpty || (jev.images && jpegB64.isNotEmpty));
+      // Runner mode: Jev owns a whole goal contract on its own.
+      final canRunGoals = jev != null && jev.runsGoals;
+      final jevMode = canRunGoals
+          ? JevMode.runner
+          : canDelegate
+          ? JevMode.assistant
+          : JevMode.off;
       if (jevTarget != null) {
         final target = jevTarget;
         jevTarget = null;
@@ -547,11 +554,13 @@ class OpenAiAgent {
             taskSummary: taskSummary,
             revisions: revisions,
             reportOnly: reportOnly,
-            canDelegate: canDelegate && !jevUnavailable,
+            jevMode: jevMode,
             screenW: screen.width,
             screenH: screen.height,
             controlCount: controls.length,
             focusedId: screen.focusedId,
+            focusedLabel: screen.focusedLabel,
+            editableCount: controls.where((c) => c['edit'] == true).length,
             jpegBase64: jpegB64,
             uiSummary: uiSummary,
             appIndexText: appIndexText,
@@ -680,9 +689,17 @@ class OpenAiAgent {
       }
 
       bool finished = false;
-      for (final act in actionList) {
+      for (var act in actionList) {
         if (_stopped || _interruptCurrentRequest) break;
-        final type = (act['action'] as String? ?? '').toLowerCase();
+        var type = (act['action'] as String? ?? '').toLowerCase();
+        // `type` with an explicit field id means "focus it, then type": reuse
+        // the one-step input path instead of asking for a second turn.
+        if ((type == 'type' || type == 'text') &&
+            act['id'] is num &&
+            (act['id'] as num).toInt() != screen.focusedId) {
+          act = {...act, 'action': 'input'};
+          type = 'input';
+        }
         final reason = act['reason'] as String? ?? '';
         stepNum++;
         bridge.trace(type, {'step': stepNum, 'displayId': captureDisplayId});
@@ -713,6 +730,158 @@ class OpenAiAgent {
             );
             emit(run.copyWith(steps: List.of(steps)));
             continue execution;
+          case 'jev_goal':
+            final jevContract = (act['goal'] as String? ?? '').trim();
+            if (!canRunGoals || jevContract.isEmpty) {
+              history.add('Jev goal skipped: unavailable or empty.');
+              break;
+            }
+            if (jevContract.length > 400) {
+              history.add('Jev goal skipped: the goal was too long.');
+              break;
+            }
+            final jevSlots = <String, String>{};
+            final rawSlots = act['text'];
+            if (rawSlots is Map) {
+              for (final entry in rawSlots.entries) {
+                final name = entry.key.toString().trim();
+                final value = entry.value?.toString().trim() ?? '';
+                if (name.isEmpty ||
+                    value.isEmpty ||
+                    value.length > 200 ||
+                    jevSlots.length >= 3) {
+                  continue;
+                }
+                jevSlots[name] = value;
+              }
+            }
+            final jevApp = (act['app'] as String? ?? '').trim();
+            if (jevApp.isNotEmpty) {
+              final self = jevApp.toLowerCase() == 'com.luna.luna';
+              if (self || (!allowAllApps && !allowedApps.contains(jevApp))) {
+                bridge.trace('app_blocked', {'step': stepNum});
+                steps.add(
+                  AgentStep(
+                    index: stepNum,
+                    action: 'blocked',
+                    detail: self
+                        ? 'Skyfall cannot launch itself'
+                        : '$jevApp not in allowlist',
+                    timestamp: DateTime.now(),
+                    ok: false,
+                  ),
+                );
+                history.add('BLOCKED: Jev cannot open $jevApp');
+                emit(run.copyWith(steps: List.of(steps)));
+                break;
+              }
+            }
+            final jevBudgetLimit =
+                ((act['max_steps'] as num?)?.toInt() ?? jev.maxSteps)
+                    .clamp(1, 20)
+                    .toInt();
+            final jevReadOnly = act['read_only'] == true;
+            steps.add(
+              AgentStep(
+                index: stepNum,
+                action: 'jev_goal',
+                detail: jevContract,
+                timestamp: DateTime.now(),
+              ),
+            );
+            history.add(
+              'JEV GOAL: $jevContract (budget $jevBudgetLimit'
+              '${jevReadOnly ? ', read only' : ''})',
+            );
+            bridge.trace('jev_goal', {
+              'step': stepNum,
+              'budget': jevBudgetLimit,
+            });
+            emit(
+              run.copyWith(
+                jevActive: true,
+                jevGoal: jevContract,
+                jevBudget: jevBudgetLimit,
+                jevSteps: 0,
+                jevSelection: 'Jev is planning…',
+                steps: List.of(steps),
+              ),
+            );
+            var jevConfidence = 0.0;
+            final jevOutcome =
+                await JevRunner(
+                  bridge: bridge,
+                  config: jev,
+                  cancelled: () => _stopped || _interruptCurrentRequest,
+                  wait: _wait,
+                  canOpenApp: (pkg) =>
+                      pkg.toLowerCase() != 'com.luna.luna' &&
+                      (allowAllApps || allowedApps.contains(pkg)),
+                  onProgress: (jevProgress) {
+                    if (_stopped) return;
+                    if (jevProgress.confidence > 0) {
+                      jevConfidence = jevProgress.confidence;
+                    }
+                    emit(
+                      run.copyWith(
+                        jevActive: jevProgress.phase != 'settled',
+                        jevSelection: jevProgress.detail,
+                        jevGoal: jevContract,
+                        jevBudget: jevBudgetLimit,
+                        jevSteps: jevProgress.step,
+                        jevConfidence: jevConfidence,
+                        jevCalls:
+                            run.jevCalls +
+                            (jevProgress.phase == 'deciding' ? 1 : 0),
+                        jevDecisions:
+                            run.jevDecisions +
+                            (jevProgress.phase == 'acting' ? 1 : 0),
+                      ),
+                    );
+                  },
+                ).run(
+                  JevGoal(
+                    goal: jevContract,
+                    doneWhen: (act['done_when'] as String? ?? '').trim(),
+                    text: jevSlots,
+                    maxSteps: jevBudgetLimit,
+                    app: jevApp,
+                    readOnly: jevReadOnly,
+                    displayId: captureDisplayId,
+                  ),
+                );
+            if (jevOutcome.confidence > 0) {
+              jevConfidence = jevOutcome.confidence;
+            }
+            steps.add(
+              AgentStep(
+                index: stepNum,
+                action: 'jev_${jevOutcome.status}',
+                detail: jevOutcome.summary,
+                timestamp: DateTime.now(),
+                ok: jevOutcome.ok,
+              ),
+            );
+            history.add(
+              'JEV ${jevOutcome.status.toUpperCase()}: ${jevOutcome.summary}',
+            );
+            bridge.trace('jev_done', {
+              'status': jevOutcome.status == 'done' ? 1 : 0,
+              'steps': jevOutcome.steps,
+            });
+            emit(
+              run.copyWith(
+                jevActive: false,
+                jevSelection: '',
+                jevGoal: jevContract,
+                jevBudget: jevBudgetLimit,
+                jevSteps: jevOutcome.steps,
+                jevConfidence: jevConfidence,
+                steps: List.of(steps),
+              ),
+            );
+            if (_stopped) break;
+            break;
           case 'update_todo':
             final rawItems = act['items'] as List<dynamic>? ?? const [];
             final nextTodos = <Map<String, String>>[];
@@ -913,6 +1082,118 @@ class OpenAiAgent {
             );
             break;
 
+          case 'input':
+            final inputId = (act['id'] as num?)?.toInt();
+            final inputText = act['text'];
+            if (inputId == null ||
+                inputText is! String ||
+                inputText.isEmpty ||
+                inputText.length > 2000) {
+              history.add('Input skipped: missing field or text.');
+              break;
+            }
+            if (!screen.isEditable(inputId)) {
+              history.add(
+                'Input skipped: #$inputId is not an editable field on this screen.',
+              );
+              break;
+            }
+            final inputLabel =
+                controls[inputId - 1]['label']?.toString() ?? 'field';
+            var inputKey = screen.fieldKeyFor(inputId);
+            if (inputKey == null) {
+              final focused = await screen.resolve({
+                'action': 'click_node',
+                'id': inputId,
+              }, bridge);
+              if (focused == null) {
+                history.add(
+                  'Input skipped: "$inputLabel" moved. Recheck the screen.',
+                );
+                break;
+              }
+              final inputX = (focused['x'] as num).toDouble();
+              final inputY = (focused['y'] as num).toDouble();
+              steps.add(
+                AgentStep(
+                  index: stepNum,
+                  action: 'tap',
+                  detail: 'Focus "$inputLabel"',
+                  timestamp: DateTime.now(),
+                ),
+              );
+              history.add('STEP $stepNum: focus "$inputLabel"');
+              emit(run.copyWith(steps: List.of(steps)));
+              final focusTap = await bridge.tap(
+                captureDisplayId,
+                inputX,
+                inputY,
+              );
+              if (focusTap['ok'] != true) {
+                history.add('Input skipped: could not focus "$inputLabel".');
+                break;
+              }
+              final focusClock = Stopwatch()..start();
+              while (!_stopped &&
+                  !_interruptCurrentRequest &&
+                  focusClock.elapsed < const Duration(milliseconds: 1800)) {
+                await _wait(150);
+                try {
+                  final fresh = await bridge
+                      .dumpUi(captureDisplayId)
+                      .timeout(const Duration(seconds: 2));
+                  final freshScreen = ScreenTargets(captureDisplayId, {
+                    'sourceWidth': screen.sourceWidth,
+                    'sourceHeight': screen.sourceHeight,
+                  })..absorb(fresh);
+                  final key =
+                      freshScreen.fieldKeyAt(inputX, inputY) ??
+                      freshScreen.fieldKey;
+                  if (key != null) {
+                    inputKey = key;
+                    break;
+                  }
+                } on Exception {
+                  // Keyboard and focus can lag; keep polling briefly.
+                }
+              }
+              if (inputKey == null) {
+                history.add(
+                  'Input skipped: "$inputLabel" did not take focus. Tap it and observe before typing.',
+                );
+                break;
+              }
+            }
+            final write = await bridge.text(
+              captureDisplayId,
+              inputText,
+              inputKey,
+            );
+            if (write['ok'] != true) {
+              bridge.trace('edit_rejected', {'step': stepNum});
+              history.add(
+                'Input not confirmed. The field changed or the text was rejected. Check it before retrying.',
+              );
+              break;
+            }
+            steps.add(
+              AgentStep(
+                index: stepNum,
+                action: 'type',
+                detail: inputText,
+                timestamp: DateTime.now(),
+              ),
+            );
+            history.add('STEP $stepNum: input "$inputText" into "$inputLabel"');
+            emit(run.copyWith(steps: List.of(steps)));
+            await _wait(fastMode ? 150 : 300);
+            if (act['submit'] == true) {
+              await bridge.key(captureDisplayId, 66);
+              history.add('STEP $stepNum: submitted the field');
+              await _wait(fastMode ? 250 : 450);
+            }
+            break;
+
           case 'type':
           case 'text':
             final fieldKey = screen.fieldKey;
@@ -1107,11 +1388,13 @@ class OpenAiAgent {
     required String taskSummary,
     required List<String> revisions,
     required bool reportOnly,
-    required bool canDelegate,
+    required JevMode jevMode,
     required int screenW,
     required int screenH,
     required int controlCount,
     required int? focusedId,
+    required String? focusedLabel,
+    required int editableCount,
     required String jpegBase64,
     required String uiSummary,
     required String appIndexText,
@@ -1142,10 +1425,13 @@ class OpenAiAgent {
         '1. Start by calling update_todo to plan concise steps (you may pair update_todo with your first action).',
       )
       ..writeln(
-        '2. Take ONE action per turn. Tap a field, then wait for a new observation. Use type only when Input focus identifies the intended field. Never tap keyboard keys to enter text. If focus cannot be verified, ask the user to take over.',
+        '2. Take ONE action per turn. Prefer scrolling and browsing the current screen to find a target. Use an app search box only when the goal is to search or scrolling cannot reach the target: search replaces the screen and hides results.',
       )
       ..writeln(
-        '3. STOP IMMEDIATELY and call done as soon as the user goal is achieved. Never perform extra unsolicited actions or keep clicking after the goal is complete.',
+        '3. To type into a field, call input with the editable control ID. It focuses the field, waits for the keyboard, inserts your text and can submit. Use type only when Input focus already identifies the field. Never tap keyboard keys to enter text. If focus cannot be verified, ask the user to take over.',
+      )
+      ..writeln(
+        '4. STOP IMMEDIATELY and call done as soon as the user goal is achieved. Never perform extra unsolicited actions or keep clicking after the goal is complete.',
       )
       ..writeln('Actions:')
       ..writeln(
@@ -1161,7 +1447,12 @@ class OpenAiAgent {
       ..writeln(
         focusedId == null
             ? '- type unavailable: no verified editable field.'
-            : '- {"action":"type","text":"hello"} inserts into #$focusedId.',
+            : '- {"action":"type","text":"hello"} inserts into #$focusedId${focusedLabel == null ? '' : ' "$focusedLabel"'}.',
+      )
+      ..writeln(
+        editableCount == 0
+            ? '- input unavailable: no editable field is visible.'
+            : '- {"action":"input","id":1,"text":"hello","submit":false} focuses editable #1, waits for the keyboard and types. Use this instead of tap + type.',
       )
       ..writeln('- {"action":"key","key":"back|home|enter|delete"}')
       ..writeln('- {"action":"wait","ms":500}')
@@ -1177,7 +1468,22 @@ class OpenAiAgent {
       )
       ..writeln('- {"action":"done","result":"concise final answer"}');
 
-    if (canDelegate) {
+    if (jevMode == JevMode.runner) {
+      sysPrompt.writeln(
+        'Jev subagent: for multi-step navigation inside one app, call jev_goal ONCE with a '
+        'precise goal, the success condition (done_when), any text to type in the text map, '
+        'and a step budget. Jev taps, scrolls, waits and types your prepared text on its own, '
+        'then returns an outcome. Do not dictate each tap when jev_goal can do the work. '
+        'Always verify the outcome on the next screen before calling done. Jev never invents '
+        'text and never approves payments, logins, permissions or deletions: when it reports '
+        'blocked or needs_text, use confirm, request_takeover or clarify yourself.',
+      );
+      sysPrompt.writeln(
+        'Use jev_goal for ordinary in-app navigation and click/click_node only for a single '
+        'specific step that needs your judgment. Start Jev on the screen where the goal begins.',
+      );
+    }
+    if (jevMode == JevMode.assistant) {
       sysPrompt.writeln(
         'Fast mode: prefer navigate(target) to find and tap one ordinary navigation control. '
         'Give Jev only the control label, never user data or the entire goal. '
@@ -1267,17 +1573,40 @@ class OpenAiAgent {
     final payload = <String, dynamic>{
       'model': config.effectiveVisionModel,
       'temperature': 0.1,
+      if (config.reasoningEffort.isNotEmpty)
+        'reasoning_effort': config.reasoningEffort,
       if (!reportOnly)
         'tools': [
           ..._toolDefinitions,
           if (focusedId != null)
             _tool(
               'type',
-              'Insert text into the focused field #$focusedId, replacing any selected text.',
+              'Insert text into the focused field #$focusedId${focusedLabel == null ? '' : ' "$focusedLabel"'}, replacing any selected text.',
               {
                 'text': {'type': 'string', 'minLength': 1},
+                'id': {'type': 'integer', 'minimum': 1},
               },
               ['text'],
+            ),
+          if (editableCount > 0)
+            _tool(
+              'input',
+              'Type text into an editable field. Focuses the field first when needed, waits for the keyboard, inserts the text and optionally submits. Prefer scrolling to find content before using an app search box.',
+              {
+                'id': {
+                  'type': 'integer',
+                  'minimum': 1,
+                  'maximum': controlCount,
+                  'description':
+                      'The editable control id from the current screen.',
+                },
+                'text': {'type': 'string', 'minLength': 1, 'maxLength': 2000},
+                'submit': {
+                  'type': 'boolean',
+                  'description': 'Press Enter after typing, for search fields.',
+                },
+              },
+              ['id', 'text'],
             ),
           if (controlCount > 0)
             _tool(
@@ -1292,7 +1621,40 @@ class OpenAiAgent {
               },
               ['id'],
             ),
-          if (canDelegate)
+          if (jevMode == JevMode.runner)
+            _tool(
+              'jev_goal',
+              'Delegate a whole multi-step goal to the Jev subagent. Jev observes the screen, chooses and performs safe taps, scrolls and waits until the goal is met, then reports an outcome. It types only text you supply in the text map, never approves sensitive actions, and returns control when it is blocked or unsure.',
+              {
+                'goal': {
+                  'type': 'string',
+                  'maxLength': 400,
+                  'description': 'One precise goal, e.g. Open the Alarm tab and start a new 7:00 alarm.',
+                },
+                'done_when': {
+                  'type': 'string',
+                  'maxLength': 200,
+                  'description':
+                      'What the screen must show for the goal to be complete.',
+                },
+                'text': {
+                  'type': 'object',
+                  'additionalProperties': {'type': 'string'},
+                  'description': 'Text values Jev may type, keyed by a short slot name. Jev never invents text.',
+                },
+                'max_steps': {'type': 'integer', 'minimum': 1, 'maximum': 20},
+                'app': {
+                  'type': 'string',
+                  'description': 'Optional package to open first. It must be allowed by App Access.',
+                },
+                'read_only': {
+                  'type': 'boolean',
+                  'description': 'Observe only and report whether done_when is visible. Use for a parallel scout on the foreground screen.',
+                },
+              },
+              ['goal'],
+            ),
+          if (jevMode == JevMode.assistant)
             _tool(
               'navigate',
               'Delegate finding and tapping one navigation control to Jev.',
@@ -1331,9 +1693,7 @@ class OpenAiAgent {
       'http': res.statusCode,
       'ms': clock.elapsedMilliseconds,
     });
-    if (res.statusCode == 400 &&
-        (res.body.toLowerCase().contains('tool') ||
-            res.body.toLowerCase().contains('temperature'))) {
+    if (res.statusCode == 400 && _rejectsOptionalParams(res.body)) {
       final fallbackPayload = <String, dynamic>{
         'model': config.effectiveVisionModel,
         'messages': payload['messages'],
@@ -1582,6 +1942,23 @@ class OpenAiAgent {
       },
     },
   };
+
+  /// Some chat-completions providers reject optional parameters instead of
+  /// ignoring them. Retrying without tools/temperature/reasoning keeps older
+  /// endpoints working.
+  bool _rejectsOptionalParams(String body) {
+    final text = body.toLowerCase();
+    return const [
+      'tool',
+      'temperature',
+      'reasoning',
+      'unsupported',
+      'unrecognized',
+      'unknown parameter',
+      'invalid parameter',
+      'not supported',
+    ].any(text.contains);
+  }
 
   Map<String, dynamic> _extractJson(String raw) {
     final cleaned = raw

@@ -53,7 +53,7 @@ void main() {
         endpoint: '$base/custom/decide',
         apiKey: 'fixture-jev',
         model: 'custom-model',
-        enabled: true,
+        mode: JevMode.assistant,
       );
       final jev = JevConfig.decode(config.encode());
       final screen = _Screen();
@@ -122,7 +122,7 @@ void main() {
           apiKey: 'fixture-main',
           model: 'supervisor',
         ),
-        jevConfig: () => jev,
+        jevConfig: () => scenario == 'disabled' ? null : jev,
         useBackgroundDisplay: false,
         fastMode: scenario != 'disabled',
         allowAllApps: true,
@@ -192,7 +192,7 @@ void main() {
             apiKey: 'fixture',
             openRouter: router,
             images: true,
-            enabled: true,
+            mode: JevMode.assistant,
           ),
           client,
         );

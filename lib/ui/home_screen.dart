@@ -3,6 +3,7 @@ import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 
 import '../state/luna_controller.dart';
 import 'onboarding_screen.dart';
+import 'tabs/activity_tab.dart';
 import 'tabs/memory_tab.dart';
 import 'tabs/model_tab.dart';
 import 'tabs/setup_tab.dart';
@@ -59,6 +60,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         final action = c.activeRun == null ? 'Ask Skyfall' : 'View Task';
         const tabs = [
           ('Setup', FontAwesomeIcons.sliders),
+          ('Activity', FontAwesomeIcons.commentDots),
           ('Models', FontAwesomeIcons.microchip),
           ('Memory', FontAwesomeIcons.bookmark),
         ];
@@ -111,9 +113,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                         .textTheme
                         .bodyMedium,
                     destinations: [
-                      for (final (label, icon) in tabs)
+                      for (final (index, (label, icon)) in tabs.indexed)
                         NavigationRailDestination(
-                          icon: FaIcon(icon),
+                          icon: Badge(
+                            isLabelVisible: index == 1 && c.activeRun != null,
+                            child: FaIcon(icon),
+                          ),
                           label: Text(label),
                         ),
                     ],
@@ -122,7 +127,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   child: IndexedStack(
                     index: _tab,
                     children: [
-                      SetupTab(controller: c),
+                      SetupTab(controller: c, onOpenActivity: () => select(1)),
+                      ActivityTab(controller: c),
                       ModelTab(controller: c),
                       MemoryTab(controller: c),
                     ],
@@ -137,9 +143,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   selectedIndex: _tab,
                   onDestinationSelected: select,
                   destinations: [
-                    for (final (label, icon) in tabs)
+                    for (final (index, (label, icon)) in tabs.indexed)
                       NavigationDestination(
-                        icon: FaIcon(icon, size: 24),
+                        icon: Badge(
+                          isLabelVisible: index == 1 && c.activeRun != null,
+                          child: FaIcon(icon, size: 24),
+                        ),
                         label: label,
                       ),
                   ],

@@ -11,7 +11,8 @@ import '../widgets/luna_components.dart';
 
 class SetupTab extends StatelessWidget {
   final LunaController controller;
-  const SetupTab({super.key, required this.controller});
+  final VoidCallback? onOpenActivity;
+  const SetupTab({super.key, required this.controller, this.onOpenActivity});
 
   @override
   Widget build(BuildContext context) {
@@ -23,7 +24,7 @@ class SetupTab extends StatelessWidget {
 
     return LunaResponsiveBody(
       children: [
-        _Readiness(controller: c),
+        _Readiness(controller: c, onOpenActivity: onOpenActivity),
         const SizedBox(height: 20),
         ConnectionPanel(controller: c),
         const SizedBox(height: 20),
@@ -165,7 +166,8 @@ class SetupTab extends StatelessWidget {
 
 class _Readiness extends StatelessWidget {
   final LunaController controller;
-  const _Readiness({required this.controller});
+  final VoidCallback? onOpenActivity;
+  const _Readiness({required this.controller, this.onOpenActivity});
 
   @override
   Widget build(BuildContext context) {
@@ -190,6 +192,14 @@ class _Readiness extends StatelessWidget {
             Text(state, style: theme.headlineMedium!.copyWith(fontSize: 40)),
             const SizedBox(height: 4),
             Text(detail, style: theme.bodyLarge),
+            if (c.activeRun != null && onOpenActivity != null) ...[
+              const SizedBox(height: 14),
+              FilledButton.tonalIcon(
+                onPressed: onOpenActivity,
+                icon: const FaIcon(FontAwesomeIcons.commentDots, size: 16),
+                label: const Text('View Task'),
+              ),
+            ],
           ],
         ),
       ),

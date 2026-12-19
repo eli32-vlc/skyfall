@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 
 import '../../models/luna_models.dart';
+import '../../services/jev.dart';
 import '../../state/luna_controller.dart';
 import '../luna_theme.dart';
 import '../screens/jev_screen.dart';
@@ -33,13 +34,15 @@ class ModelTab extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 20),
-        const LunaSectionLabel('Navigation'),
+        const LunaSectionLabel('Speed'),
         LunaSectionCard(
           child: Column(
             children: [
               LunaToggleTile(
                 icon: FontAwesomeIcons.bolt,
                 title: 'Fast Mode',
+                subtitle:
+                    'Smaller screenshots and shorter waits for every step.',
                 value: c.fastMode,
                 onChanged: c.setFastMode,
               ),
@@ -47,11 +50,13 @@ class ModelTab extends StatelessWidget {
               LunaSettingTile(
                 icon: FontAwesomeIcons.route,
                 title: 'Jev',
-                subtitle: !c.jev.enabled
-                    ? 'Off'
-                    : !c.fastMode
-                    ? 'Fast Mode Off'
-                    : c.activeRun?.jevLabel ?? 'Ready · ${c.jev.model}',
+                subtitle: switch (c.jev.mode) {
+                  JevMode.off => 'Off · the main model acts on its own',
+                  JevMode.assistant => 'Assistant · one control at a time',
+                  JevMode.runner =>
+                    'Runner · executes whole goals · up to ${c.jev.maxSteps} steps',
+                },
+                value: c.activeRun?.jevLabel,
                 onTap: () => Navigator.push(
                   context,
                   MaterialPageRoute<void>(
@@ -64,7 +69,7 @@ class ModelTab extends StatelessWidget {
         ),
         const SizedBox(height: 16),
         const Text(
-          'Fast Mode uses smaller screenshots. Your main model can ask Jev to choose a tap or scroll, then checks the result.',
+          'The main model plans and checks results. In Runner mode Jev does the tapping, scrolling and waiting on its own, so a task needs far fewer model round trips.',
         ),
       ],
     );
@@ -80,10 +85,19 @@ class _MainModelScreen extends StatefulWidget {
 }
 
 class _MainModelScreenState extends State<_MainModelScreen> {
+  static const _efforts = <(String, String, String)>[
+    ('', 'Auto', 'Leave the provider default. Best for most models.'),
+    ('minimal', 'Minimal', 'Fastest replies for simple taps.'),
+    ('low', 'Low', 'Light planning for short tasks.'),
+    ('medium', 'Medium', 'Balanced planning for multi-step tasks.'),
+    ('high', 'High', 'Deepest planning. Slowest and most expensive.'),
+  ];
+
   late final TextEditingController _baseUrl;
   late final TextEditingController _apiKey;
   late final TextEditingController _model;
   late final TextEditingController _prompt;
+  late String _effort;
   bool _obscureKey = true;
   bool _testing = false;
   String? _statusMsg;
@@ -97,6 +111,7 @@ class _MainModelScreenState extends State<_MainModelScreen> {
     _apiKey = TextEditingController(text: cfg.apiKey);
     _model = TextEditingController(text: cfg.model);
     _prompt = TextEditingController(text: cfg.systemPrompt);
+    _effort = cfg.reasoningEffort;
   }
 
   @override
@@ -108,11 +123,52 @@ class _MainModelScreenState extends State<_MainModelScreen> {
     super.dispose();
   }
 
+  (String, String, String) get _effortChoice => _efforts.firstWhere(
+    (choice) => choice.$1 == _effort,
+    orElse: () => _efforts.first,
+  );
+
+  Future<void> _pickEffort() async {
+    final picked = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      useSafeArea: true,
+      isScrollControlled: true,
+      builder: (sheet) => SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 10,
+            children: [
+              const LunaSectionLabel('Reasoning Effort'),
+              for (final (value, label, detail) in _efforts)
+                LunaOption(
+                  title: label,
+                  subtitle: detail,
+                  selected: value == _effort,
+                  onTap: () => Navigator.pop(sheet, value),
+                ),
+              const Padding(
+                padding: EdgeInsets.fromLTRB(4, 6, 4, 0),
+                child: Text(
+                  'Sent as reasoning_effort with each planning request. Jev steps stay fast because Jev is not an LLM. Providers that reject the field fall back automatically.',
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (picked != null) setState(() => _effort = picked);
+  }
+
   ApiConfig _currentConfig() => ApiConfig(
     baseUrl: _baseUrl.text.trim(),
     apiKey: _apiKey.text.trim(),
     model: _model.text.trim(),
     systemPrompt: _prompt.text.trim(),
+    reasoningEffort: _effort,
   );
 
   Future<void> _save() async {
@@ -186,7 +242,20 @@ class _MainModelScreenState extends State<_MainModelScreen> {
                     hintText: 'Model Name',
                   ),
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 8),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const FaIcon(FontAwesomeIcons.brain, size: 18),
+                  title: const Text('Reasoning Effort'),
+                  subtitle: Text(_effortChoice.$3),
+                  trailing: Text(
+                    _effortChoice.$2,
+                    style: Theme.of(context).textTheme.bodyMedium,
+                  ),
+                  onTap: _pickEffort,
+                ),
+                const Divider(),
+                const SizedBox(height: 8),
                 TextField(
                   controller: _prompt,
                   maxLines: 3,

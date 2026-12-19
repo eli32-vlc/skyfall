@@ -5,12 +5,16 @@ class ApiConfig {
   final String visionModel;
   final String systemPrompt;
 
+  /// Sent as `reasoning_effort` (empty means the provider default).
+  final String reasoningEffort;
+
   const ApiConfig({
     this.baseUrl = '',
     this.apiKey = '',
     this.model = '',
     this.visionModel = '',
     this.systemPrompt = '',
+    this.reasoningEffort = '',
   });
 
   String get effectiveVisionModel =>
@@ -27,6 +31,7 @@ class ApiConfig {
     String? model,
     String? visionModel,
     String? systemPrompt,
+    String? reasoningEffort,
   }) {
     return ApiConfig(
       baseUrl: baseUrl ?? this.baseUrl,
@@ -34,6 +39,7 @@ class ApiConfig {
       model: model ?? this.model,
       visionModel: visionModel ?? this.visionModel,
       systemPrompt: systemPrompt ?? this.systemPrompt,
+      reasoningEffort: reasoningEffort ?? this.reasoningEffort,
     );
   }
 
@@ -43,6 +49,7 @@ class ApiConfig {
     'model': model,
     'visionModel': visionModel,
     'systemPrompt': systemPrompt,
+    'reasoningEffort': reasoningEffort,
   };
 
   factory ApiConfig.fromJson(Map<String, dynamic> json) => ApiConfig(
@@ -51,6 +58,7 @@ class ApiConfig {
     model: json['model'] as String? ?? '',
     visionModel: json['visionModel'] as String? ?? '',
     systemPrompt: json['systemPrompt'] as String? ?? '',
+    reasoningEffort: json['reasoningEffort'] as String? ?? '',
   );
 }
 
@@ -136,8 +144,20 @@ class TaskRun {
   final bool jevActive;
   final String jevSelection;
 
+  /// Goal contract the Jev subagent is executing, if any.
+  final String jevGoal;
+  final int jevSteps;
+  final int jevBudget;
+  final double jevConfidence;
+
   String get jevLabel {
-    if (jevActive && status == 'running') return 'Jev deciding…';
+    if (jevActive && status == 'running') {
+      return jevSelection.isNotEmpty ? jevSelection : 'Jev deciding…';
+    }
+    if (jevGoal.isNotEmpty) {
+      final budget = jevBudget > 0 ? '/$jevBudget' : '';
+      return 'Jev $jevSteps$budget steps';
+    }
     if (jevSelection.isNotEmpty && status == 'running') return jevSelection;
     if (jevCalls == 0) return 'Main model only';
     if (jevDecisions == 0) return 'Main model · Jev fallback';
@@ -160,6 +180,10 @@ class TaskRun {
     this.jevDecisions = 0,
     this.jevActive = false,
     this.jevSelection = '',
+    this.jevGoal = '',
+    this.jevSteps = 0,
+    this.jevBudget = 0,
+    this.jevConfidence = 0,
     required this.id,
     required this.goal,
     required this.status,
@@ -176,6 +200,10 @@ class TaskRun {
     int? jevDecisions,
     bool? jevActive,
     String? jevSelection,
+    String? jevGoal,
+    int? jevSteps,
+    int? jevBudget,
+    double? jevConfidence,
     String? status,
     int? displayId,
     String? currentApp,
@@ -188,6 +216,10 @@ class TaskRun {
       jevDecisions: jevDecisions ?? this.jevDecisions,
       jevActive: jevActive ?? this.jevActive,
       jevSelection: jevSelection ?? this.jevSelection,
+      jevGoal: jevGoal ?? this.jevGoal,
+      jevSteps: jevSteps ?? this.jevSteps,
+      jevBudget: jevBudget ?? this.jevBudget,
+      jevConfidence: jevConfidence ?? this.jevConfidence,
       id: id,
       goal: goal,
       status: status ?? this.status,
