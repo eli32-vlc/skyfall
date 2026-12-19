@@ -6,7 +6,6 @@ import android.media.AudioFormat
 import android.media.AudioTrack
 import android.os.Handler
 import android.os.Looper
-import java.util.Random
 import java.util.concurrent.Executors
 import kotlin.math.PI
 import kotlin.math.abs
@@ -15,19 +14,13 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
 
-/**
- * A short, warm "wonnnn" swell played when the assistant card is summoned.
- *
- * The sound is synthesized here instead of shipping an audio asset: two detuned
- * tones glide upward, a breath-like onset gives the "w", and a soft decay ends
- * it. It lives in the same preferences as the voice pack.
- */
+/// A 90 ms tone played when the assistant card is summoned.
 object ActivationChime {
     const val KEY = "chime"
 
     private const val SAMPLE_RATE = 44100
-    private const val DURATION = 0.72
-    private const val TARGET_PEAK = 0.42
+    private const val DURATION = 0.09
+    private const val TARGET_PEAK = 0.45
 
     private val main = Handler(Looper.getMainLooper())
     private val worker = Executors.newSingleThreadExecutor()
@@ -86,38 +79,16 @@ object ActivationChime {
     private fun render(): ShortArray {
         val count = (SAMPLE_RATE * DURATION).toInt()
         val data = ShortArray(count)
-        val random = Random(7L)
-        var phaseA = 0.0
-        var phaseB = 0.0
-        var phaseC = 0.0
+        var phase = 0.0
         var peak = 0.0
 
         for (i in 0 until count) {
             val t = i.toDouble() / SAMPLE_RATE
-            val progress = (t / DURATION).coerceIn(0.0, 1.0)
-
-            // Both tones glide up and settle, which reads as "wonnnn".
-            val glide = 1.0 - exp(-3.4 * progress)
-            val toneA = 232.0 + 118.0 * glide
-            val toneB = 348.0 + 172.0 * glide
-            val vibrato = 1.0 + 0.004 * sin(2 * PI * 5.5 * t)
-            phaseA += 2 * PI * toneA * vibrato / SAMPLE_RATE
-            phaseB += 2 * PI * toneB * vibrato / SAMPLE_RATE
-            phaseC += 2 * PI * (toneA * 0.5) / SAMPLE_RATE
-
-            val attack = (t / 0.035).coerceAtMost(1.0)
-            val release = ((1.0 - progress) / 0.35).coerceAtMost(1.0)
-            val envelope = attack * sin(PI / 2 * release)
-            val tremolo = 1.0 - 0.08 * sin(2 * PI * 3.2 * t) * (1.0 - progress)
-
-            val body = sin(phaseA) * 0.55 + sin(phaseB) * 0.22 + sin(phaseC) * 0.30
-            val breath = if (progress < 0.14) {
-                (1.0 - progress / 0.14) * (random.nextDouble() * 2 - 1) * 0.18
-            } else {
-                0.0
-            }
-
-            val sample = (body * tremolo + breath) * envelope
+            // One short tone with a fast attack and a quick decay.
+            phase += 2 * PI * 1244.0 / SAMPLE_RATE
+            val attack = (t / 0.004).coerceAtMost(1.0)
+            val decay = exp(-34.0 * t)
+            val sample = (sin(phase) * 0.8 + sin(phase * 2) * 0.2) * attack * decay
             peak = max(peak, abs(sample))
             data[i] = (sample * Short.MAX_VALUE).toInt()
                 .coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
@@ -133,8 +104,7 @@ object ActivationChime {
             }
         }
 
-        // Guarantee a silent tail so the track never clicks.
-        val fade = min((SAMPLE_RATE * 0.04).toInt(), count)
+        val fade = min((SAMPLE_RATE * 0.008).toInt(), count)
         for (i in 0 until fade) {
             val gain = i.toDouble() / fade
             val index = count - 1 - i
@@ -142,4 +112,5 @@ object ActivationChime {
         }
         return data
     }
+
 }

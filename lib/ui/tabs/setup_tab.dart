@@ -11,8 +11,7 @@ import '../widgets/luna_components.dart';
 
 class SetupTab extends StatelessWidget {
   final LunaController controller;
-  final VoidCallback? onOpenActivity;
-  const SetupTab({super.key, required this.controller, this.onOpenActivity});
+  const SetupTab({super.key, required this.controller});
 
   @override
   Widget build(BuildContext context) {
@@ -24,7 +23,7 @@ class SetupTab extends StatelessWidget {
 
     return LunaResponsiveBody(
       children: [
-        _Readiness(controller: c, onOpenActivity: onOpenActivity),
+        _Readiness(controller: c),
         const SizedBox(height: 20),
         ConnectionPanel(controller: c),
         const SizedBox(height: 20),
@@ -134,9 +133,9 @@ class SetupTab extends StatelessWidget {
             children: [
               const LunaSectionLabel('Task Display'),
               for (final (value, title, figure, detail) in const [
-                (320, 'Background', '360 × 640 dp', 'Apps run out of sight.'),
-                (280, 'Compact', '411 × 731 dp', 'Fits more in each app.'),
-                (0, 'This Screen', null, 'Works on your unlocked phone.'),
+                (320, 'Background', '360 × 640 dp', 'Hidden.'),
+                (280, 'Compact', '411 × 731 dp', 'More space.'),
+                (0, 'This Screen', null, 'Needs unlock.'),
               ])
                 LunaOption(
                   title: title,
@@ -149,9 +148,7 @@ class SetupTab extends StatelessWidget {
                 ),
               const Padding(
                 padding: EdgeInsets.fromLTRB(4, 6, 4, 0),
-                child: Text(
-                  'Applies to the next task. Background and Compact support scheduled tasks and keep working while locked. Unlock to approve actions.',
-                ),
+                child: Text('Applies to the next task.'),
               ),
             ],
           ),
@@ -166,15 +163,14 @@ class SetupTab extends StatelessWidget {
 
 class _Readiness extends StatelessWidget {
   final LunaController controller;
-  final VoidCallback? onOpenActivity;
-  const _Readiness({required this.controller, this.onOpenActivity});
+  const _Readiness({required this.controller});
 
   @override
   Widget build(BuildContext context) {
     final c = controller;
     final backend = c.status.activeMode == 'shizuku' ? 'Shizuku' : 'Root';
     final (state, detail) = c.activeRun != null
-        ? ('Working', 'Skyfall is running a task.')
+        ? ('Working', '')
         : !c.status.connected
         ? ('Not Connected', 'Connect Shizuku or Root to start.')
         : !c.apiConfig.isConfigured
@@ -191,15 +187,7 @@ class _Readiness extends StatelessWidget {
           children: [
             Text(state, style: theme.headlineMedium!.copyWith(fontSize: 40)),
             const SizedBox(height: 4),
-            Text(detail, style: theme.bodyLarge),
-            if (c.activeRun != null && onOpenActivity != null) ...[
-              const SizedBox(height: 14),
-              FilledButton.tonalIcon(
-                onPressed: onOpenActivity,
-                icon: const FaIcon(FontAwesomeIcons.commentDots, size: 16),
-                label: const Text('View Task'),
-              ),
-            ],
+            if (detail.isNotEmpty) Text(detail, style: theme.bodyLarge),
           ],
         ),
       ),

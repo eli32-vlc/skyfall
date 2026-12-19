@@ -19,6 +19,7 @@ class AgentCallbacks {
 class OpenAiAgent {
   final LunaBridge bridge;
   http.Client _client = http.Client();
+  JevRunner? _runner;
   final _conversation = <TaskRun>[];
   String _chatSummary = '';
   // App left open on the background display, so follow-ups continue in it.
@@ -102,6 +103,7 @@ class OpenAiAgent {
     _paused = true;
     _interruptCurrentRequest = true;
     _abortInFlightHttp();
+    _runner?.cancel();
     _resumeCompleter ??= Completer<void>();
   }
 
@@ -116,6 +118,7 @@ class OpenAiAgent {
     _stopped = true;
     _interruptCurrentRequest = true;
     _abortInFlightHttp();
+    _runner?.cancel();
     resume();
     resolveConfirm(false);
   }
@@ -125,6 +128,7 @@ class OpenAiAgent {
     _steerQueue.add(instruction.trim());
     _interruptCurrentRequest = true;
     _abortInFlightHttp();
+    _runner?.cancel();
     resolveConfirm(false);
     if (_paused) resume();
   }
@@ -317,7 +321,6 @@ class OpenAiAgent {
     int nextSummary = 20;
     final revisions = <String>[];
     int stepNum = 0;
-    String? jevTarget;
     var jevUnavailable = false;
     bool usingBackgroundApp = resumedApp.isNotEmpty;
     bool reportOnly = false;
@@ -329,7 +332,6 @@ class OpenAiAgent {
 
     execution:
     while (!_stopped) {
-      if (_paused || _steerQueue.isNotEmpty) jevTarget = null;
       if (_paused) {
         _resumeCompleter ??= Completer<void>();
         emit(run.copyWith(status: _manualControl ? 'manual' : 'paused'));
@@ -430,92 +432,8 @@ class OpenAiAgent {
       if (_stopped || _interruptCurrentRequest) continue;
       Map<String, dynamic>? plan;
       final jev = !jevUnavailable && !reportOnly ? jevConfig?.call() : null;
-      // Assistant mode: Jev finds one control the supervisor asked for.
-      final canDelegate =
-          jev != null &&
-          jev.assists &&
-          (controls.isNotEmpty || (jev.images && jpegB64.isNotEmpty));
-      // Runner mode: Jev owns a whole goal contract on its own.
+      // Jev owns a whole goal contract on its own.
       final canRunGoals = jev != null && jev.runsGoals;
-      final jevMode = canRunGoals
-          ? JevMode.runner
-          : canDelegate
-          ? JevMode.assistant
-          : JevMode.off;
-      if (jevTarget != null) {
-        final target = jevTarget;
-        jevTarget = null;
-        if (canDelegate) {
-          bridge.trace('jev_request');
-          emit(
-            run.copyWith(
-              jevCalls: run.jevCalls + 1,
-              jevActive: true,
-              jevSelection: '',
-            ),
-          );
-          try {
-            final choice = await Jev(jev, _client).navigate(
-              target: target,
-              controls: controls,
-              jpeg: jpegB64,
-              width: screen.width,
-              height: screen.height,
-            );
-            if (_stopped || _interruptCurrentRequest) continue;
-            if (choice != null && jevConfig?.call() == jev) {
-              if (choice['action'] != 'click_node' &&
-                  choice['action'] != 'wait') {
-                final fresh = await bridge.captureFrame(
-                  captureDisplayId,
-                  quality: 76,
-                  maxWidth: 720,
-                  grid: true,
-                );
-                if (jpegB64.isEmpty ||
-                    fresh['ok'] != true ||
-                    fresh['jpegBase64'] != jpegB64) {
-                  history.add(
-                    'Screen changed before Jev acted. Recheck the current view.',
-                  );
-                  continue;
-                }
-              }
-              if (jevConfig?.call() == jev) {
-                plan = choice;
-                history.add(
-                  'Jev selected ${choice['action']} for "$target". Check progress before delegating again.',
-                );
-              }
-            }
-          } catch (_) {
-            if (_stopped || _interruptCurrentRequest) continue;
-            jevUnavailable = true;
-          } finally {
-            bridge.trace(plan == null ? 'jev_fallback' : 'jev_selected');
-            final updated = run.copyWith(
-              jevActive: false,
-              jevSelection: switch (plan?['action']) {
-                'click_node' || 'tap' => 'Jev chose a tap',
-                'swipe' => 'Jev chose to scroll',
-                'wait' => 'Jev chose to wait',
-                _ => '',
-              },
-              jevDecisions: run.jevDecisions + (plan == null ? 0 : 1),
-            );
-            if (_stopped || _interruptCurrentRequest) {
-              run = updated;
-            } else {
-              emit(updated);
-            }
-          }
-        }
-        if (plan == null) {
-          history.add(
-            'Jev returned control without acting. Use the regular tools and verify the screen.',
-          );
-        }
-      }
       if (_stopped || _interruptCurrentRequest) continue;
       // Three failed actions in a row: ask for a new plan, never stop the task.
       bool failed(String line) =>
@@ -528,10 +446,6 @@ class OpenAiAgent {
         history.add(
           'Several actions in a row did not work. Re-plan with update_todo and try a different route.',
         );
-      }
-      final verifying = plan == null && run.jevSelection.isNotEmpty;
-      if (verifying) {
-        emit(run.copyWith(jevSelection: 'Main model checking Jev’s step'));
       }
       Object? lastApiError;
       final maxApiRetries = reportOnly ? 1 : 40;
@@ -554,7 +468,7 @@ class OpenAiAgent {
             taskSummary: taskSummary,
             revisions: revisions,
             reportOnly: reportOnly,
-            jevMode: jevMode,
+            canRunGoals: canRunGoals,
             screenW: screen.width,
             screenH: screen.height,
             controlCount: controls.length,
@@ -568,7 +482,6 @@ class OpenAiAgent {
             history: history,
             todos: todos,
           ).timeout(Duration(seconds: reportOnly ? 20 : 45));
-          if (verifying) run = run.copyWith(jevSelection: '');
           break;
         } catch (e) {
           if (e is TimeoutException) _abortInFlightHttp();
@@ -705,39 +618,12 @@ class OpenAiAgent {
         bridge.trace(type, {'step': stepNum, 'displayId': captureDisplayId});
 
         switch (type) {
-          case 'navigate':
-            final target = act['target'];
-            if (!canDelegate ||
-                target is! String ||
-                target.trim().isEmpty ||
-                target.length > 180) {
-              history.add(
-                'Navigation delegation unavailable. Use regular tools.',
-              );
-              break;
-            }
-            jevTarget = target.trim();
-            history.add(
-              'Delegated navigation to Jev: $jevTarget. Verify after tap.',
-            );
-            steps.add(
-              AgentStep(
-                index: stepNum,
-                action: 'navigate',
-                detail: jevTarget,
-                timestamp: DateTime.now(),
-              ),
-            );
-            emit(run.copyWith(steps: List.of(steps)));
-            continue execution;
           case 'jev_goal':
             final jevContract = (act['goal'] as String? ?? '').trim();
-            if (!canRunGoals || jevContract.isEmpty) {
-              history.add('Jev goal skipped: unavailable or empty.');
-              break;
-            }
-            if (jevContract.length > 400) {
-              history.add('Jev goal skipped: the goal was too long.');
+            if (!canRunGoals ||
+                jevContract.isEmpty ||
+                jevContract.length > 400) {
+              history.add('Jev goal skipped.');
               break;
             }
             final jevSlots = <String, String>{};
@@ -776,11 +662,8 @@ class OpenAiAgent {
                 break;
               }
             }
-            final jevBudgetLimit =
-                ((act['max_steps'] as num?)?.toInt() ?? jev.maxSteps)
-                    .clamp(1, 20)
-                    .toInt();
             final jevReadOnly = act['read_only'] == true;
+            final jevBase = run.jevGoal == jevContract ? run.jevSteps : 0;
             steps.add(
               AgentStep(
                 index: stepNum,
@@ -790,66 +673,67 @@ class OpenAiAgent {
               ),
             );
             history.add(
-              'JEV GOAL: $jevContract (budget $jevBudgetLimit'
-              '${jevReadOnly ? ', read only' : ''})',
+              'JEV GOAL: $jevContract${jevReadOnly ? ' (read only)' : ''}',
             );
-            bridge.trace('jev_goal', {
-              'step': stepNum,
-              'budget': jevBudgetLimit,
-            });
             emit(
               run.copyWith(
                 jevActive: true,
                 jevGoal: jevContract,
-                jevBudget: jevBudgetLimit,
-                jevSteps: 0,
-                jevSelection: 'Jev is planning…',
+                jevEvery: JevRunner.defaultCheckpointEvery,
+                jevSteps: jevBase,
+                jevSelection: 'Jev is looking…',
                 steps: List.of(steps),
               ),
             );
             var jevConfidence = 0.0;
-            final jevOutcome =
-                await JevRunner(
-                  bridge: bridge,
-                  config: jev,
-                  cancelled: () => _stopped || _interruptCurrentRequest,
-                  wait: _wait,
-                  canOpenApp: (pkg) =>
-                      pkg.toLowerCase() != 'com.luna.luna' &&
-                      (allowAllApps || allowedApps.contains(pkg)),
-                  onProgress: (jevProgress) {
-                    if (_stopped) return;
-                    if (jevProgress.confidence > 0) {
-                      jevConfidence = jevProgress.confidence;
-                    }
-                    emit(
-                      run.copyWith(
-                        jevActive: jevProgress.phase != 'settled',
-                        jevSelection: jevProgress.detail,
-                        jevGoal: jevContract,
-                        jevBudget: jevBudgetLimit,
-                        jevSteps: jevProgress.step,
-                        jevConfidence: jevConfidence,
-                        jevCalls:
-                            run.jevCalls +
-                            (jevProgress.phase == 'deciding' ? 1 : 0),
-                        jevDecisions:
-                            run.jevDecisions +
-                            (jevProgress.phase == 'acting' ? 1 : 0),
-                      ),
-                    );
-                  },
-                ).run(
-                  JevGoal(
-                    goal: jevContract,
-                    doneWhen: (act['done_when'] as String? ?? '').trim(),
-                    text: jevSlots,
-                    maxSteps: jevBudgetLimit,
-                    app: jevApp,
-                    readOnly: jevReadOnly,
-                    displayId: captureDisplayId,
+            final jevRunner = JevRunner(
+              bridge: bridge,
+              config: jev,
+              cancelled: () => _stopped || _interruptCurrentRequest,
+              wait: _wait,
+              canOpenApp: (pkg) =>
+                  pkg.toLowerCase() != 'com.luna.luna' &&
+                  (allowAllApps || allowedApps.contains(pkg)),
+              onProgress: (jevProgress) {
+                if (_stopped) return;
+                if (jevProgress.confidence > 0) {
+                  jevConfidence = jevProgress.confidence;
+                }
+                emit(
+                  run.copyWith(
+                    jevActive: jevProgress.phase != 'settled',
+                    jevSelection: jevProgress.detail,
+                    jevGoal: jevContract,
+                    jevEvery: jevProgress.every,
+                    jevSteps: jevBase + jevProgress.step,
+                    jevConfidence: jevConfidence,
+                    jevCalls:
+                        run.jevCalls +
+                        (jevProgress.phase == 'deciding' ? 1 : 0),
+                    jevDecisions:
+                        run.jevDecisions +
+                        (jevProgress.phase == 'acting' ? 1 : 0),
                   ),
                 );
+              },
+            );
+            _runner = jevRunner;
+            JevOutcome jevOutcome;
+            try {
+              jevOutcome = await jevRunner.run(
+                JevGoal(
+                  goal: jevContract,
+                  doneWhen: (act['done_when'] as String? ?? '').trim(),
+                  text: jevSlots,
+                  app: jevApp,
+                  readOnly: jevReadOnly,
+                  displayId: captureDisplayId,
+                ),
+              );
+            } finally {
+              if (identical(_runner, jevRunner)) _runner = null;
+            }
+            if (jevOutcome.status == 'error') jevUnavailable = true;
             if (jevOutcome.confidence > 0) {
               jevConfidence = jevOutcome.confidence;
             }
@@ -865,6 +749,9 @@ class OpenAiAgent {
             history.add(
               'JEV ${jevOutcome.status.toUpperCase()}: ${jevOutcome.summary}',
             );
+            if (jevOutcome.status == 'error') {
+              history.add('Jev unavailable. Use regular tools.');
+            }
             bridge.trace('jev_done', {
               'status': jevOutcome.status == 'done' ? 1 : 0,
               'steps': jevOutcome.steps,
@@ -874,8 +761,8 @@ class OpenAiAgent {
                 jevActive: false,
                 jevSelection: '',
                 jevGoal: jevContract,
-                jevBudget: jevBudgetLimit,
-                jevSteps: jevOutcome.steps,
+                jevEvery: JevRunner.defaultCheckpointEvery,
+                jevSteps: jevBase + jevOutcome.steps,
                 jevConfidence: jevConfidence,
                 steps: List.of(steps),
               ),
@@ -1388,7 +1275,7 @@ class OpenAiAgent {
     required String taskSummary,
     required List<String> revisions,
     required bool reportOnly,
-    required JevMode jevMode,
+    required bool canRunGoals,
     required int screenW,
     required int screenH,
     required int controlCount,
@@ -1468,26 +1355,14 @@ class OpenAiAgent {
       )
       ..writeln('- {"action":"done","result":"concise final answer"}');
 
-    if (jevMode == JevMode.runner) {
+    if (canRunGoals) {
       sysPrompt.writeln(
-        'Jev subagent: for multi-step navigation inside one app, call jev_goal ONCE with a '
-        'precise goal, the success condition (done_when), any text to type in the text map, '
-        'and a step budget. Jev taps, scrolls, waits and types your prepared text on its own, '
-        'then returns an outcome. Do not dictate each tap when jev_goal can do the work. '
-        'Always verify the outcome on the next screen before calling done. Jev never invents '
-        'text and never approves payments, logins, permissions or deletions: when it reports '
-        'blocked or needs_text, use confirm, request_takeover or clarify yourself.',
-      );
-      sysPrompt.writeln(
-        'Use jev_goal for ordinary in-app navigation and click/click_node only for a single '
-        'specific step that needs your judgment. Start Jev on the screen where the goal begins.',
-      );
-    }
-    if (jevMode == JevMode.assistant) {
-      sysPrompt.writeln(
-        'Fast mode: prefer navigate(target) to find and tap one ordinary navigation control. '
-        'Give Jev only the control label, never user data or the entire goal. '
-        'It can scroll or wait. Verify its result. Never delegate changes, submissions, approvals, or sensitive actions.',
+        'Jev: for multi-step navigation inside one app, call jev_goal once with the goal, '
+        'the success condition, any text to type, and the app package if needed. Jev acts '
+        'on its own and checks in every 6 steps. At a check-in, look at the screen. Call '
+        'jev_goal again if the goal is unfinished, or done if it is complete. Jev types '
+        'only the text you supply and stops for payments, logins, permissions and deletions; '
+        'handle those with confirm, request_takeover or clarify.',
       );
     }
     if (memories.isNotEmpty) {
@@ -1621,47 +1496,21 @@ class OpenAiAgent {
               },
               ['id'],
             ),
-          if (jevMode == JevMode.runner)
+          if (canRunGoals)
             _tool(
               'jev_goal',
-              'Delegate a whole multi-step goal to the Jev subagent. Jev observes the screen, chooses and performs safe taps, scrolls and waits until the goal is met, then reports an outcome. It types only text you supply in the text map, never approves sensitive actions, and returns control when it is blocked or unsure.',
+              'Delegate a multi-step goal to Jev. Jev acts on its own and checks in every 6 steps. It types only the text you supply and stops for sensitive actions.',
               {
-                'goal': {
-                  'type': 'string',
-                  'maxLength': 400,
-                  'description': 'One precise goal, e.g. Open the Alarm tab and start a new 7:00 alarm.',
-                },
-                'done_when': {
-                  'type': 'string',
-                  'maxLength': 200,
-                  'description':
-                      'What the screen must show for the goal to be complete.',
-                },
+                'goal': {'type': 'string', 'maxLength': 400},
+                'done_when': {'type': 'string', 'maxLength': 200},
                 'text': {
                   'type': 'object',
                   'additionalProperties': {'type': 'string'},
-                  'description': 'Text values Jev may type, keyed by a short slot name. Jev never invents text.',
                 },
-                'max_steps': {'type': 'integer', 'minimum': 1, 'maximum': 20},
-                'app': {
-                  'type': 'string',
-                  'description': 'Optional package to open first. It must be allowed by App Access.',
-                },
-                'read_only': {
-                  'type': 'boolean',
-                  'description': 'Observe only and report whether done_when is visible. Use for a parallel scout on the foreground screen.',
-                },
+                'app': {'type': 'string'},
+                'read_only': {'type': 'boolean'},
               },
               ['goal'],
-            ),
-          if (jevMode == JevMode.assistant)
-            _tool(
-              'navigate',
-              'Delegate finding and tapping one navigation control to Jev.',
-              {
-                'target': {'type': 'string', 'maxLength': 180},
-              },
-              ['target'],
             ),
         ],
       if (!reportOnly) 'tool_choice': 'auto',

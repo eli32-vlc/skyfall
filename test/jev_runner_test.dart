@@ -111,6 +111,45 @@ class _RunnerScreen extends LunaBridge {
   }
 }
 
+class _LongScreen extends LunaBridge {
+  int step = 0;
+  int taps = 0;
+
+  @override
+  Future<Map> captureFrame(
+    int displayId, {
+    int quality = 70,
+    int maxWidth = 720,
+    bool grid = false,
+  }) async => {'ok': true, 'displayId': displayId};
+
+  @override
+  Future<Map> dumpUi(int displayId) async => {
+    'displayId': displayId,
+    'nodes': [
+      {
+        'package': 'com.test.clock',
+        'text': 'Item $step',
+        'clickable': true,
+        'cx': 100 + (step % 20),
+        'cy': 200 + (step % 20),
+        'left': 50,
+        'top': 150,
+        'right': 150,
+        'bottom': 250,
+        'window': step + 1,
+      },
+    ],
+  };
+
+  @override
+  Future<Map> tap(int displayId, double x, double y) async {
+    taps++;
+    step++;
+    return {'ok': true};
+  }
+}
+
 Future<HttpServer> _serve(Future<void> Function(HttpRequest) handler) async {
   final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
   addTearDown(() => server.close(force: true));
@@ -142,7 +181,6 @@ JevConfig _config(String base) => JevConfig(
   model: 'jev-test',
   apiKey: 'fixture',
   mode: JevMode.runner,
-  maxSteps: 6,
 );
 
 void main() {
@@ -194,7 +232,7 @@ void main() {
     expect(requests.first['state']['goal'], 'Open the alarm editor');
   }, timeout: const Timeout(Duration(seconds: 10)));
 
-  test('runner stops at its step budget', () async {
+  test('runner checks in with the main model every few steps', () async {
     final screen = _RunnerScreen();
     final server = await _serve((request) async {
       await utf8.decoder.bind(request).join();
@@ -210,9 +248,10 @@ void main() {
       config: _config('http://127.0.0.1:${server.port}'),
       cancelled: () => false,
       wait: (ms) => Future<void>.delayed(Duration(milliseconds: ms)),
-    ).run(const JevGoal(goal: 'Find the setting', maxSteps: 2, displayId: 0));
+      checkpointEvery: 2,
+    ).run(const JevGoal(goal: 'Find the setting', displayId: 0));
 
-    expect(outcome.status, 'budget');
+    expect(outcome.status, 'checkpoint');
     expect(outcome.steps, 2);
     expect(screen.swipes, hasLength(2));
     expect(screen.taps, isEmpty);
@@ -387,7 +426,79 @@ void main() {
     expect(supervisorCalls, 2);
     expect(jevCalls, 3);
     expect(screen.taps, hasLength(2));
-    expect(run.jevLabel, 'Jev 2/4 steps');
+    expect(run.jevLabel, 'Jev 2 steps');
     expect(labels, contains('Jev is choosing the next step'));
   }, timeout: const Timeout(Duration(seconds: 12)));
+
+  test('a long goal wakes the supervisor at the check-in', () async {
+    final screen = _LongScreen();
+    var supervisorCalls = 0;
+    var jevCalls = 0;
+    final server = await _serve((request) async {
+      await utf8.decoder.bind(request).join();
+      if (request.uri.path == '/decide') {
+        jevCalls++;
+        final done = jevCalls >= 8;
+        request.response.write(
+          jsonEncode(
+            _answers({
+              'choice': 'tap_1',
+              'confidence': .95,
+            }, done: done ? .97 : .02),
+          ),
+        );
+      } else {
+        supervisorCalls++;
+        request.response.write(
+          jsonEncode({
+            'choices': [
+              {
+                'message': {
+                  'content': supervisorCalls == 3
+                      ? '{"action":"done","result":"Finished"}'
+                      : '{"action":"jev_goal","goal":"Open the alarm editor","done_when":"The editor is visible"}',
+                },
+              },
+            ],
+          }),
+        );
+      }
+      await request.response.close();
+    });
+
+    final run = await OpenAiAgent(screen).runTask(
+      initialRun: TaskRun(
+        id: 'long',
+        goal: 'Set an alarm',
+        status: 'running',
+        displayId: 0,
+        startedAt: DateTime.now(),
+      ),
+      config: ApiConfig(
+        baseUrl: 'http://127.0.0.1:${server.port}/v1',
+        apiKey: 'fixture',
+        model: 'supervisor',
+      ),
+      jevConfig: () => _config('http://127.0.0.1:${server.port}'),
+      useBackgroundDisplay: false,
+      fastMode: true,
+      allowAllApps: true,
+      allowedApps: {},
+      installedApps: [],
+      memories: [],
+      callbacks: AgentCallbacks(onUpdate: (_) {}, onMemoryNote: (_) {}),
+    );
+
+    expect(run.result, 'Finished');
+    expect(supervisorCalls, 3);
+    expect(
+      jevCalls,
+      8,
+      reason:
+          'supervisor=$supervisorCalls result=${run.result} steps=${run.jevSteps} taps=${screen.taps}',
+    );
+    expect(screen.taps, 7);
+    expect(run.jevSteps, 7);
+    expect(run.jevLabel, 'Jev 7 steps');
+  }, timeout: const Timeout(Duration(seconds: 25)));
 }

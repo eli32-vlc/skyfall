@@ -147,22 +147,16 @@ class TaskRun {
   /// Goal contract the Jev subagent is executing, if any.
   final String jevGoal;
   final int jevSteps;
-  final int jevBudget;
+  final int jevEvery;
   final double jevConfidence;
 
   String get jevLabel {
     if (jevActive && status == 'running') {
-      return jevSelection.isNotEmpty ? jevSelection : 'Jev deciding…';
+      return jevSelection.isNotEmpty ? jevSelection : 'Jev working';
     }
-    if (jevGoal.isNotEmpty) {
-      final budget = jevBudget > 0 ? '/$jevBudget' : '';
-      return 'Jev $jevSteps$budget steps';
-    }
-    if (jevSelection.isNotEmpty && status == 'running') return jevSelection;
+    if (jevGoal.isNotEmpty) return 'Jev $jevSteps steps';
     if (jevCalls == 0) return 'Main model only';
-    if (jevDecisions == 0) return 'Main model · Jev fallback';
-    final count = '$jevDecisions Jev decision${jevDecisions == 1 ? '' : 's'}';
-    return jevDecisions == jevCalls ? count : '$count · Fallback used';
+    return 'Main model';
   }
 
   final String id;
@@ -182,7 +176,7 @@ class TaskRun {
     this.jevSelection = '',
     this.jevGoal = '',
     this.jevSteps = 0,
-    this.jevBudget = 0,
+    this.jevEvery = 0,
     this.jevConfidence = 0,
     required this.id,
     required this.goal,
@@ -202,7 +196,7 @@ class TaskRun {
     String? jevSelection,
     String? jevGoal,
     int? jevSteps,
-    int? jevBudget,
+    int? jevEvery,
     double? jevConfidence,
     String? status,
     int? displayId,
@@ -218,7 +212,7 @@ class TaskRun {
       jevSelection: jevSelection ?? this.jevSelection,
       jevGoal: jevGoal ?? this.jevGoal,
       jevSteps: jevSteps ?? this.jevSteps,
-      jevBudget: jevBudget ?? this.jevBudget,
+      jevEvery: jevEvery ?? this.jevEvery,
       jevConfidence: jevConfidence ?? this.jevConfidence,
       id: id,
       goal: goal,

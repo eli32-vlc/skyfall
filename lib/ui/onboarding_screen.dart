@@ -37,7 +37,7 @@ class PermissionsOnboardingScreen extends StatelessWidget {
                         _PermRow(
                           icon: FontAwesomeIcons.layerGroup,
                           title: 'Draw Over Apps',
-                          subtitle: 'Show Skyfall over your current app',
+                          subtitle: 'Required for the card',
                           granted: st.overlayPermission,
                           actionLabel: 'Allow',
                           onAction: () => c.bridge.requestOverlayPermission(),

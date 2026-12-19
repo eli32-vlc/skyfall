@@ -36,8 +36,6 @@ class ConnectionPanel extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text('App Control', style: Theme.of(context).textTheme.titleMedium),
-          const SizedBox(height: 2),
-          const Text('Lets Skyfall open apps, tap and type for you.'),
           const SizedBox(height: 16),
           _BackendChoices(controller: c),
           const SizedBox(height: 12),

@@ -58,9 +58,7 @@ class _DebugScreenState extends State<DebugScreen> {
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Clear Debug Log?'),
-        content: const Text(
-          'This deletes all saved events in Luna. Exported copies stay where you saved them.',
-        ),
+        content: const Text('Deletes saved events. Exported copies stay.'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
@@ -87,7 +85,7 @@ class _DebugScreenState extends State<DebugScreen> {
             child: LunaToggleTile(
               icon: FontAwesomeIcons.bug,
               title: 'Log Agent Activity',
-              subtitle: 'Save actions, coordinates, request times and outcomes on this device.',
+              subtitle: 'Saves actions and outcomes.',
               value: widget.controller.bridge.debugging,
               onChanged: busy ? null : (value) => update(enabled: value),
             ),
@@ -118,9 +116,7 @@ class _DebugScreenState extends State<DebugScreen> {
                 ),
                 LinearProgressIndicator(value: (bytes ?? 0) / 8000000),
                 const SizedBox(height: 16),
-                const Text(
-                  'Oldest events are removed first. Logs exclude screenshots, messages, typed text and API keys.',
-                ),
+                const Text('Oldest first. No screenshots, messages or keys.'),
                 const SizedBox(height: 16),
                 FilledButton.icon(
                   icon: const FaIcon(FontAwesomeIcons.download),

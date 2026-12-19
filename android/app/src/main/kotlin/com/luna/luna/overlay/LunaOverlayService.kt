@@ -355,10 +355,9 @@ class LunaOverlayService : Service() {
 
     // Views
     private var sheetContainer: View? = null
-    private val bodyFont by lazy { Typeface.createFromAsset(assets, "flutter_assets/assets/fonts/DMSans.ttf") }
+    private val bodyFont by lazy { Typeface.SANS_SERIF }
     private val labelFont by lazy {
-        Typeface.Builder(assets, "flutter_assets/assets/fonts/DMSans.ttf")
-            .setFontVariationSettings("'wght' 650").build() ?: bodyFont
+        Typeface.create("sans-serif-medium", Typeface.NORMAL)
     }
     private lateinit var layoutVoiceHeader: (Boolean) -> Unit
     private lateinit var sendButton: View

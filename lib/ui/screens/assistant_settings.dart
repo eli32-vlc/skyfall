@@ -22,8 +22,8 @@ class VoiceScreen extends StatelessWidget {
             LunaSectionCard(
               child: LunaToggleTile(
                 icon: FontAwesomeIcons.bell,
-                title: 'Activation Chime',
-                subtitle: 'A short swell when the assistant card opens. Works without the voice pack.',
+                title: 'Activation Tone',
+                subtitle: 'Plays when the card opens.',
                 value: c.activationChime,
                 onChanged: c.setActivationChime,
               ),
@@ -47,9 +47,7 @@ class VoiceScreen extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    const Text(
-                      'Import the Skyfall Voice ZIP for offline dictation and spoken replies. Chat and automation work without it.',
-                    ),
+                    const Text('Import the voice pack for offline speech.'),
                     if (c.importError != null) ...[
                       const SizedBox(height: 12),
                       Text(
@@ -189,7 +187,7 @@ class ShortcutsScreen extends StatelessWidget {
                     LunaSettingTile(
                       icon: FontAwesomeIcons.volumeHigh,
                       title: 'Volume Keys',
-                      subtitle: 'In Accessibility, select Skyfall and choose Hold Volume Keys. Hold both keys for 3 seconds to open the card.',
+                      subtitle: 'Settings → Accessibility → Skyfall → Hold Volume Keys.',
                       onTap: () async {
                         final opened = await c.bridge
                             .openAccessibilitySettings();
@@ -240,7 +238,7 @@ class ShortcutsScreen extends StatelessWidget {
                   LunaToggleTile(
                     icon: FontAwesomeIcons.windowMaximize,
                     title: 'Ask Skyfall Icon',
-                    subtitle: 'Add a second app icon that opens the card. If your phone supports double or triple press, choose Ask Skyfall in Side Key settings.',
+                    subtitle: 'Adds a second icon for Side Key shortcuts.',
                     value: c.status.askLunaIcon,
                     onChanged: (enabled) async {
                       final changed = await c.bridge.setAskLunaIcon(enabled);
@@ -274,10 +272,6 @@ class ShortcutsScreen extends StatelessWidget {
                   ),
                 ],
               ),
-            ),
-            const SizedBox(height: 16),
-            const Text(
-              'If your phone reserves the power button, use the Skyfall tile in Quick Settings.',
             ),
           ],
         ),

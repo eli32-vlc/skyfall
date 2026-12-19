@@ -1,5 +1,3 @@
-import 'dart:ui';
-
 import 'package:flutter/material.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 
@@ -19,21 +17,13 @@ class LunaColors {
   static const red = Color(0xFFB3261E);
 }
 
-const _display = 'Fraunces';
-const _body = 'DM Sans';
-
 /// Screen titles and state headlines.
 const lunaDisplay = TextStyle(
-  fontFamily: _display,
   fontSize: 30,
   height: 1.15,
-  letterSpacing: -0.4,
+  letterSpacing: -0.6,
+  fontWeight: FontWeight.w700,
   color: LunaColors.text,
-  fontVariations: [
-    FontVariation('wght', 560),
-    FontVariation('opsz', 72),
-    FontVariation('SOFT', 0),
-  ],
 );
 
 /// Measurements and counts that should align across rows.
@@ -65,11 +55,7 @@ ThemeData buildLunaTheme() {
         error: LunaColors.red,
       );
 
-  const buttonText = TextStyle(
-    fontFamily: _body,
-    fontSize: 16,
-    fontWeight: FontWeight.w600,
-  );
+  const buttonText = TextStyle(fontSize: 16, fontWeight: FontWeight.w600);
   final heading = lunaDisplay.copyWith(fontSize: 22, letterSpacing: -0.2);
   const label = TextStyle(
     fontSize: 17,
@@ -86,7 +72,6 @@ ThemeData buildLunaTheme() {
     actionIconTheme: ActionIconThemeData(
       backButtonIconBuilder: (_) => const FaIcon(FontAwesomeIcons.arrowLeft),
     ),
-    fontFamily: _body,
     textTheme: TextTheme(
       headlineMedium: lunaDisplay,
       titleLarge: heading,
@@ -112,13 +97,11 @@ ThemeData buildLunaTheme() {
     listTileTheme: const ListTileThemeData(
       iconColor: LunaColors.text,
       titleTextStyle: TextStyle(
-        fontFamily: _body,
         fontSize: 17,
         fontWeight: FontWeight.w600,
         color: LunaColors.text,
       ),
       subtitleTextStyle: TextStyle(
-        fontFamily: _body,
         fontSize: 16,
         color: LunaColors.muted,
         height: 1.45,
@@ -185,7 +168,6 @@ ThemeData buildLunaTheme() {
       behavior: SnackBarBehavior.floating,
       backgroundColor: LunaColors.text,
       contentTextStyle: const TextStyle(
-        fontFamily: _body,
         fontSize: 16,
         color: LunaColors.surface,
       ),
@@ -249,7 +231,6 @@ ThemeData buildLunaTheme() {
       labelTextStyle: WidgetStateProperty.resolveWith((states) {
         final selected = states.contains(WidgetState.selected);
         return TextStyle(
-          fontFamily: _body,
           fontSize: 16,
           fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
           color: selected ? LunaColors.text : LunaColors.muted,
@@ -265,21 +246,9 @@ ThemeData buildLunaTheme() {
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
       fillColor: LunaColors.bg,
-      labelStyle: const TextStyle(
-        fontFamily: _body,
-        fontSize: 17,
-        color: LunaColors.muted,
-      ),
-      floatingLabelStyle: const TextStyle(
-        fontFamily: _body,
-        fontSize: 20,
-        color: LunaColors.text,
-      ),
-      hintStyle: const TextStyle(
-        fontFamily: _body,
-        fontSize: 17,
-        color: LunaColors.subtle,
-      ),
+      labelStyle: const TextStyle(fontSize: 17, color: LunaColors.muted),
+      floatingLabelStyle: const TextStyle(fontSize: 20, color: LunaColors.text),
+      hintStyle: const TextStyle(fontSize: 17, color: LunaColors.subtle),
       contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 18),
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(14),

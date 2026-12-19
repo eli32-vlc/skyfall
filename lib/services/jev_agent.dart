@@ -11,7 +11,7 @@ import 'screen_targets.dart';
 ///
 /// Jev executes the contract on its own: it observes the screen, asks every
 /// question it needs in one request, takes one safe action, and repeats until
-/// the goal is met, the budget runs out, or it has to hand back.
+/// the goal is met or it checks in with the main model.
 class JevGoal {
   final String goal;
 
@@ -22,7 +22,6 @@ class JevGoal {
   /// slot that belongs in the focused field.
   final Map<String, String> text;
 
-  final int maxSteps;
   final String app;
   final bool readOnly;
   final int displayId;
@@ -31,7 +30,6 @@ class JevGoal {
     required this.goal,
     this.doneWhen = '',
     this.text = const {},
-    this.maxSteps = 8,
     this.app = '',
     this.readOnly = false,
     required this.displayId,
@@ -68,14 +66,14 @@ class JevProgress {
   final String phase;
   final String detail;
   final int step;
-  final int budget;
+  final int every;
   final double confidence;
 
   const JevProgress(
     this.phase,
     this.detail, {
     this.step = 0,
-    this.budget = 0,
+    this.every = 0,
     this.confidence = 0,
   });
 }
@@ -90,6 +88,13 @@ class JevRunner {
   final Future<void> Function(int ms) wait;
   final void Function(JevProgress progress)? onProgress;
   final bool Function(String package)? canOpenApp;
+
+  /// Steps between check-ins with the main model.
+  static const defaultCheckpointEvery = 6;
+  final int checkpointEvery;
+
+  http.Client? _client;
+  bool _cancelled = false;
 
   static const _selfPackage = 'com.luna.luna';
   static const _unsafePackages = {
@@ -114,37 +119,52 @@ class JevRunner {
     caseSensitive: false,
   );
 
-  const JevRunner({
+  JevRunner({
     required this.bridge,
     required this.config,
     required this.cancelled,
     required this.wait,
     this.onProgress,
     this.canOpenApp,
+    this.checkpointEvery = defaultCheckpointEvery,
   });
+
+  /// Aborts an in-flight request when the user stops, pauses or steers.
+  void cancel() {
+    _cancelled = true;
+    _client?.close();
+  }
 
   Future<JevOutcome> run(JevGoal goal) async {
     if (config.validationError case final String error) {
       return JevOutcome('error', error);
     }
-    final client = http.Client();
+    final client = _client = http.Client();
     try {
       return await _run(goal, Jev(config, client));
     } on JevFailure catch (error) {
+      if (_cancelled || cancelled()) {
+        return const JevOutcome('interrupted', 'Stopped.');
+      }
       return JevOutcome('error', error.message);
     } on TimeoutException {
+      if (_cancelled || cancelled()) {
+        return const JevOutcome('interrupted', 'Stopped.');
+      }
       return const JevOutcome('error', 'Jev timed out.');
     } catch (error) {
+      if (_cancelled || cancelled()) {
+        return const JevOutcome('interrupted', 'Stopped.');
+      }
       return JevOutcome('error', '$error');
     } finally {
+      if (identical(_client, client)) _client = null;
       client.close();
     }
   }
 
   Future<JevOutcome> _run(JevGoal goal, Jev jev) async {
-    final budget = (goal.maxSteps <= 0 ? config.maxSteps : goal.maxSteps)
-        .clamp(1, 20)
-        .toInt();
+    const safetyLimit = 120;
     final display = goal.displayId;
     final slots = goal.text;
     final trail = <String>[];
@@ -157,7 +177,7 @@ class JevRunner {
     var hesitation = 0;
     var typed = 0;
 
-    _progress('observing', 'Jev is looking at the screen', 0, budget);
+    _progress('observing', 'Jev is looking at the screen', 0);
     var (frame, ui) = await _observe(display);
     if (cancelled()) {
       return const JevOutcome('interrupted', 'Stopped before Jev observed.');
@@ -172,7 +192,7 @@ class JevRunner {
         if (canOpenApp != null && !canOpenApp!(goal.app)) {
           return JevOutcome('blocked', '${goal.app} is not in App Access.');
         }
-        _progress('acting', 'Opening the app', 0, budget);
+        _progress('acting', 'Opening the app', 0);
         final launch = await bridge.launchApp(goal.app, display, resume: true);
         if (launch['ok'] != true) {
           return JevOutcome('blocked', 'Could not open ${goal.app}.');
@@ -191,7 +211,7 @@ class JevRunner {
     if (goal.readOnly) {
       final image = _image(frame);
       final screen = ScreenTargets(display, frame)..absorb(ui);
-      _progress('deciding', 'Jev is checking the screen', 0, budget);
+      _progress('deciding', 'Jev is checking the screen', 0);
       final answers = await jev.ask(
         {
           'condition': goal.doneWhen.isEmpty ? goal.goal : goal.doneWhen,
@@ -222,7 +242,26 @@ class JevRunner {
       );
     }
 
-    for (var step = 1; step <= budget; step++) {
+    for (var step = 1; ; step++) {
+      if (step > 1 && (step - 1) % checkpointEvery == 0) {
+        return JevOutcome(
+          'checkpoint',
+          '${trail.length} steps done.'
+              '${trail.isEmpty ? '' : ' Last: ${trail.last}.'}',
+          steps: trail.length,
+          lastAction: lastAction,
+          confidence: confidence,
+        );
+      }
+      if (step > safetyLimit) {
+        return JevOutcome(
+          'stuck',
+          'Stopped after $safetyLimit steps without finishing.',
+          steps: trail.length,
+          lastAction: lastAction,
+          confidence: confidence,
+        );
+      }
       if (cancelled()) {
         return JevOutcome(
           'interrupted',
@@ -252,7 +291,8 @@ class JevRunner {
       }
 
       final hash = '${screen.packageName}|${screen.layout ?? ''}';
-      if (hash == lastHash) {
+      final repeatedScreen = hash == lastHash;
+      if (repeatedScreen) {
         repeats++;
       } else {
         repeats = 0;
@@ -296,7 +336,7 @@ class JevRunner {
         if (goal.doneWhen.isNotEmpty) 'success': goal.doneWhen,
         if (screen.packageName.isNotEmpty) 'app': screen.packageName,
         'step': step,
-        'steps_left': budget - step + 1,
+        'steps_until_check': checkpointEvery - ((step - 1) % checkpointEvery),
         'visible': screen.texts,
         'controls': [
           for (var i = 0; i < controls.length && i < 40; i++)
@@ -361,7 +401,7 @@ class JevRunner {
           ),
       };
 
-      _progress('deciding', 'Jev is choosing the next step', step, budget);
+      _progress('deciding', 'Jev is choosing the next step', step);
       final answers = await jev.ask(state, questions, image: image);
       if (cancelled()) {
         return JevOutcome(
@@ -423,7 +463,7 @@ class JevRunner {
               lastAction: lastAction,
             );
           }
-          _progress('acting', 'Typing "$slot"', step, budget, needsText);
+          _progress('acting', 'Typing "$slot"', step, needsText);
           final write = await bridge.text(display, slots[slot]!, fieldKey);
           if (write['ok'] == true) {
             typed++;
@@ -467,7 +507,7 @@ class JevRunner {
       }
       hesitation = 0;
 
-      if (choice == lastChoice && hash == lastHash) {
+      if (choice == lastChoice && repeatedScreen) {
         same++;
         if (same >= 2) {
           return JevOutcome(
@@ -509,7 +549,7 @@ class JevRunner {
           (frame, ui) = await _observe(display);
           continue;
         }
-        _progress('acting', 'Tapping ${_short(label)}', step, budget, picked);
+        _progress('acting', 'Tapping ${_short(label)}', step, picked);
         final tap = await bridge.tap(
           display,
           (target['x'] as num).toDouble(),
@@ -532,7 +572,6 @@ class JevRunner {
           'acting',
           choice == 'scroll_down' ? 'Scrolling down' : 'Scrolling up',
           step,
-          budget,
           picked,
         );
         final down = choice == 'scroll_down';
@@ -553,7 +592,7 @@ class JevRunner {
       }
 
       if (choice == 'back') {
-        _progress('acting', 'Going back', step, budget, picked);
+        _progress('acting', 'Going back', step, picked);
         await bridge.key(display, 4);
         lastAction = 'went back';
         trail.add(lastAction);
@@ -563,7 +602,7 @@ class JevRunner {
       }
 
       if (choice == 'wait') {
-        _progress('acting', 'Waiting for the screen', step, budget, picked);
+        _progress('acting', 'Waiting for the screen', step, picked);
         await wait(700);
         lastAction = 'waited';
         trail.add(lastAction);
@@ -574,9 +613,12 @@ class JevRunner {
 
       if (choice == 'locate') {
         final box = answers['target_box']?.box;
-        final boxConfidence = answers['target_box']?.confidence ?? 0;
+        final boxConfidence = answers['target_box']?.confidence;
         final visible = answers.noul('target_visible');
-        if (box == null || boxConfidence < .85 || visible < .9) {
+        final sure = boxConfidence == null
+            ? visible >= .92
+            : boxConfidence >= .85;
+        if (box == null || visible < .9 || !sure) {
           trail.add('the target was not clearly visible');
           (frame, ui) = await _observe(display);
           continue;
@@ -590,7 +632,7 @@ class JevRunner {
           (frame, ui) = await _observe(display);
           continue;
         }
-        _progress('acting', 'Tapping the target', step, budget, picked);
+        _progress('acting', 'Tapping the target', step, picked);
         await bridge.tap(
           display,
           (l + r) / 2 * screen.sourceWidth,
@@ -622,15 +664,6 @@ class JevRunner {
         confidence: picked,
       );
     }
-
-    return JevOutcome(
-      'budget',
-      'Jev used all $budget steps without confirming the goal.'
-          '${trail.isEmpty ? '' : ' Last: ${trail.last}.'}',
-      steps: budget,
-      lastAction: lastAction,
-      confidence: confidence,
-    );
   }
 
   String? _image(Map frame) {
@@ -652,14 +685,12 @@ class JevRunner {
   /// Waits for the layout to change after an action and returns the fresh
   /// observation, so the next step does not pay for another dump.
   Future<(Map, Map)> _settle(int display, String? before) async {
-    await wait(180);
-    Map ui = const {};
-    final deadline = DateTime.now().add(const Duration(milliseconds: 1200));
-    while (!cancelled() && DateTime.now().isBefore(deadline)) {
-      ui = await _safe(bridge.dumpUi(display), const {});
-      final layout = ScreenTargets.layoutOf(ui['nodes'] as List? ?? const []);
-      if (layout != null && layout != before) break;
+    await wait(160);
+    var ui = await _safe(bridge.dumpUi(display), const {});
+    final layout = ScreenTargets.layoutOf(ui['nodes'] as List? ?? const []);
+    if (layout == null || layout == before) {
       await wait(140);
+      ui = await _safe(bridge.dumpUi(display), const {});
     }
     final frame = await _safe(
       bridge.captureFrame(display, quality: 76, maxWidth: 720),
@@ -693,8 +724,7 @@ class JevRunner {
   void _progress(
     String phase,
     String detail,
-    int step,
-    int budget, [
+    int step, [
     double confidence = 0,
   ]) {
     onProgress?.call(
@@ -702,7 +732,7 @@ class JevRunner {
         phase,
         detail,
         step: step,
-        budget: budget,
+        every: checkpointEvery,
         confidence: confidence,
       ),
     );

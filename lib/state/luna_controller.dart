@@ -922,13 +922,6 @@ class LunaController extends ChangeNotifier {
     return text;
   }
 
-  /// Friendly one-line description of a step, shared by the overlay and the
-  /// in-app activity feed.
-  String describeStep(AgentStep step) => _formatStepForUser(step);
-
-  /// Human name for a package, falling back to a tidy version of its id.
-  String appNameFor(String packageName) => _appNameForPackage(packageName);
-
   String _formatStepForUser(AgentStep step) {
     final detail = step.detail.trim();
     switch (step.action) {

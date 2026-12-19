@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 
 import '../../models/luna_models.dart';
-import '../../services/jev.dart';
 import '../../state/luna_controller.dart';
 import '../luna_theme.dart';
 import '../screens/jev_screen.dart';
@@ -17,7 +16,6 @@ class ModelTab extends StatelessWidget {
     final c = controller;
     return LunaResponsiveBody(
       children: [
-        const LunaSectionLabel('Chat & Planning'),
         LunaSectionCard(
           child: LunaSettingTile(
             icon: FontAwesomeIcons.microchip,
@@ -50,12 +48,7 @@ class ModelTab extends StatelessWidget {
               LunaSettingTile(
                 icon: FontAwesomeIcons.route,
                 title: 'Jev',
-                subtitle: switch (c.jev.mode) {
-                  JevMode.off => 'Off · the main model acts on its own',
-                  JevMode.assistant => 'Assistant · one control at a time',
-                  JevMode.runner =>
-                    'Runner · executes whole goals · up to ${c.jev.maxSteps} steps',
-                },
+                subtitle: c.jev.mode.label,
                 value: c.activeRun?.jevLabel,
                 onTap: () => Navigator.push(
                   context,
@@ -66,10 +59,6 @@ class ModelTab extends StatelessWidget {
               ),
             ],
           ),
-        ),
-        const SizedBox(height: 16),
-        const Text(
-          'The main model plans and checks results. In Runner mode Jev does the tapping, scrolling and waiting on its own, so a task needs far fewer model round trips.',
         ),
       ],
     );
@@ -152,7 +141,7 @@ class _MainModelScreenState extends State<_MainModelScreen> {
               const Padding(
                 padding: EdgeInsets.fromLTRB(4, 6, 4, 0),
                 child: Text(
-                  'Sent as reasoning_effort with each planning request. Jev steps stay fast because Jev is not an LLM. Providers that reject the field fall back automatically.',
+                  'Sent as reasoning_effort. Unsupported providers fall back.',
                 ),
               ),
             ],
