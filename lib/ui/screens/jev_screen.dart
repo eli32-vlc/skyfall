@@ -111,14 +111,9 @@ class _JevScreenState extends State<JevScreen> {
                     onSelectionChanged: (values) =>
                         setState(() => mode = values.first),
                   ),
-                  const SizedBox(height: 14),
-                  Text(
-                    mode == JevMode.off
-                        ? 'Main model only.'
-                        : 'Checks in every 6 steps.',
-                    style: theme.bodyMedium,
-                  ),
                   if (mode == JevMode.runner) ...[
+                    const SizedBox(height: 14),
+                    Text('Checks in every 6 steps.', style: theme.bodyMedium),
                     const SizedBox(height: 4),
                     Text(
                       'Stops for payments, logins, permissions and deletions.',

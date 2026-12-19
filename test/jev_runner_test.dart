@@ -316,39 +316,6 @@ void main() {
     expect(screen.taps, isEmpty);
   }, timeout: const Timeout(Duration(seconds: 10)));
 
-  test('read-only runner never taps', () async {
-    final screen = _RunnerScreen();
-    final server = await _serve((request) async {
-      await utf8.decoder.bind(request).join();
-      request.response.write(
-        jsonEncode({
-          'answers': {
-            'matches': {'type': 'noul', 'noul': .91},
-          },
-        }),
-      );
-      await request.response.close();
-    });
-    final outcome =
-        await JevRunner(
-          bridge: screen,
-          config: _config('http://127.0.0.1:${server.port}'),
-          cancelled: () => false,
-          wait: (ms) => Future<void>.delayed(Duration(milliseconds: ms)),
-        ).run(
-          const JevGoal(
-            goal: 'Check for the editor',
-            doneWhen: 'The alarm editor is visible',
-            readOnly: true,
-            displayId: 0,
-          ),
-        );
-
-    expect(outcome.status, 'done');
-    expect(screen.taps, isEmpty);
-    expect(screen.writes, isEmpty);
-  }, timeout: const Timeout(Duration(seconds: 10)));
-
   test('supervisor delegates a goal and verifies it once', () async {
     final screen = _RunnerScreen();
     var supervisorCalls = 0;

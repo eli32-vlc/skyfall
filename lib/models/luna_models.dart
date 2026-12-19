@@ -155,8 +155,7 @@ class TaskRun {
       return jevSelection.isNotEmpty ? jevSelection : 'Jev working';
     }
     if (jevGoal.isNotEmpty) return 'Jev $jevSteps steps';
-    if (jevCalls == 0) return 'Main model only';
-    return 'Main model';
+    return '';
   }
 
   final String id;

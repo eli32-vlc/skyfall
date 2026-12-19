@@ -662,7 +662,6 @@ class OpenAiAgent {
                 break;
               }
             }
-            final jevReadOnly = act['read_only'] == true;
             final jevBase = run.jevGoal == jevContract ? run.jevSteps : 0;
             steps.add(
               AgentStep(
@@ -672,9 +671,7 @@ class OpenAiAgent {
                 timestamp: DateTime.now(),
               ),
             );
-            history.add(
-              'JEV GOAL: $jevContract${jevReadOnly ? ' (read only)' : ''}',
-            );
+            history.add('JEV GOAL: $jevContract');
             emit(
               run.copyWith(
                 jevActive: true,
@@ -726,7 +723,6 @@ class OpenAiAgent {
                   doneWhen: (act['done_when'] as String? ?? '').trim(),
                   text: jevSlots,
                   app: jevApp,
-                  readOnly: jevReadOnly,
                   displayId: captureDisplayId,
                 ),
               );
@@ -1508,7 +1504,6 @@ class OpenAiAgent {
                   'additionalProperties': {'type': 'string'},
                 },
                 'app': {'type': 'string'},
-                'read_only': {'type': 'boolean'},
               },
               ['goal'],
             ),

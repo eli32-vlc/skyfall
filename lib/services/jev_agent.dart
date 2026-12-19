@@ -23,7 +23,6 @@ class JevGoal {
   final Map<String, String> text;
 
   final String app;
-  final bool readOnly;
   final int displayId;
 
   const JevGoal({
@@ -31,7 +30,6 @@ class JevGoal {
     this.doneWhen = '',
     this.text = const {},
     this.app = '',
-    this.readOnly = false,
     required this.displayId,
   });
 }
@@ -206,40 +204,6 @@ class JevRunner {
           );
         }
       }
-    }
-
-    if (goal.readOnly) {
-      final image = _image(frame);
-      final screen = ScreenTargets(display, frame)..absorb(ui);
-      _progress('deciding', 'Jev is checking the screen', 0);
-      final answers = await jev.ask(
-        {
-          'condition': goal.doneWhen.isEmpty ? goal.goal : goal.doneWhen,
-          'visible': screen.texts,
-          if (image != null)
-            'screen': config.openRouter
-                ? {
-                    'type': 'image_url',
-                    'image_url': {'url': 'data:image/jpeg;base64,$image'},
-                  }
-                : 'luna_screen_snapshot',
-        },
-        {
-          'matches': JevQuestion.noul(
-            'The screen satisfies this condition: ${goal.doneWhen.isEmpty ? goal.goal : goal.doneWhen}',
-          ),
-        },
-        image: image,
-      );
-      final matches = answers.noul('matches');
-      return JevOutcome(
-        matches >= .8 ? 'done' : 'not_found',
-        matches >= .8
-            ? 'The condition is visible on the screen.'
-            : 'The condition is not visible on the screen.',
-        steps: 1,
-        confidence: matches,
-      );
     }
 
     for (var step = 1; ; step++) {
